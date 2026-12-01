@@ -151,6 +151,23 @@ enum AuthenticationSnippets {
     }
 
     @MainActor
+    static func authStack(client: LaravelClient, email: String, password: String) async throws {
+        let auth = AuthStack<AppUser>(
+            client: client,
+            credentialStore: KeychainCredentialStore(service: "com.example.app"),
+            configuration: .laravel,
+            refresh: .endpoint()
+        )
+
+        await auth.start()
+        _ = try await auth.login(email: email, password: password, deviceName: "iPhone")
+        await auth.logout()
+
+        _ = auth.session
+        _ = auth.manager
+    }
+
+    @MainActor
     static func sessionLifecycle(
         session: AuthSession<AppUser>,
         credential: AuthCredential,

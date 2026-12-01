@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`AuthStack`.** Token authentication wired in one value: the token provider,
+  `AuthMiddleware`, single-flight refresh on `401`, `AuthSession` and
+  `AuthManager`, sharing one store and one configuration. Creating it is
+  synchronous; `start()` registers the pipeline and restores the session.
+  `TokenRefreshStrategy` says how a token is renewed — `.none`,
+  `.endpoint(field:client:)`, or `.custom`. The pieces stay public for apps
+  that compose them by hand. See [Authentication](Documentation/AUTHENTICATION.md).
+- **`QueryParameters`.** A query string that may repeat a name, which a
+  dictionary could not: `["ids[]": "1", "ids[]": "2"]`, or
+  `appending("ids", values:)`.
+- `RetryDecider.shouldRetry(_:request:sent:attempt:)` hands a decider the
+  `URLRequest` the failed attempt sent. It defaults to the existing method, so
+  current deciders are unaffected.
+- **Instructions for AI coding agents** in [`Agents/`](Agents): a guide — also
+  a Claude Code skill — that has an agent build on the kit rather than write
+  its own networking layer, and a snippet for a project's `AGENTS.md`. Its
+  examples are compiled in `Examples/Snippets`.
+- A `LICENSE` file. The kit is MIT-licensed.
+
+### Changed
+
+- **Source-breaking:** every `query:` parameter, and `Request.query`, is now
+  `QueryParameters?` rather than `[String: String]?`. A dictionary literal at
+  the call site compiles unchanged; a dictionary held in a variable is wrapped —
+  `query: QueryParameters(filters)`.
+- `AuthRefreshRetryDecider` gained a `transport:` parameter and no longer
+  refreshes for a `401` whose token has already been replaced: the request is
+  retried with the newer token. `TokenRefreshCoordinator.refreshIfNeeded` takes
+  the rejected token as `rejecting:` for the same purpose.
+- CI runs the integration and starter-kit suites against Laravel 12 and 13,
+  rather than 12 alone.
+- `LaravelClient.configuration` is `nonisolated`, so it can be read without
+  `await`.
+
+### Fixed
+
+- **`TokenRefreshCoordinator` could run two refreshes at once after
+  `invalidate()`.** A caller whose refresh had been cancelled cleared the
+  coordinator's in-flight task when it resumed — including a newer refresh
+  started in the meantime, which later callers then failed to join.
+- **A cancelled refresh could still store its credential.** Cancellation is
+  cooperative, so a refresh call that ignored it went on to write the token of
+  a user who had just signed out. The coordinator now checks before storing.
+- The quick-start sample's views did not observe the session they switch on.
+
 ## 0.2.0
 
 The first release with a version anyone can resolve: `0.1.0` was described in

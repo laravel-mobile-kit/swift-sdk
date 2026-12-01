@@ -25,6 +25,47 @@ AuthManager                login, register, logout, current user
 Each is usable on its own. An app with a static API token needs only
 `StaticTokenProvider` and `AuthMiddleware`.
 
+## The short way: `AuthStack`
+
+Most apps want all of the above, composed the same way. `AuthStack` is that
+composition:
+
+```swift
+let auth = AuthStack<AppUser>(
+    client: client,
+    credentialStore: KeychainCredentialStore(service: "com.example.app"),
+    configuration: .laravel,        // your routes, when they differ
+    refresh: .endpoint()            // POSTs refresh_token to configuration.refreshEndpoint
+)
+
+await auth.start()                  // once at launch: registers the pipeline, restores the session
+try await auth.login(email: email, password: password, deviceName: "iPhone")
+await auth.logout()
+
+auth.session                        // AuthSession<AppUser>, for SwiftUI
+auth.manager                        // AuthManager<AppUser>, for the other flows
+```
+
+Creating the stack is synchronous; `start()` is the asynchronous half. The flows
+on the stack install the pipeline themselves, so only a request made directly on
+the client before `start()` — or `install()`, which registers without restoring
+— goes out unauthenticated.
+
+`refresh:` says how a rejected token is renewed:
+
+| Strategy | When |
+| --- | --- |
+| `.none` | The API issues no refresh token — Sanctum personal access tokens. A `401` ends the session and the request fails with `AuthError.sessionExpired`. |
+| `.endpoint(field:client:)` | The API exchanges a refresh token at `refreshEndpoint`. The call runs on a client of its own, built from the main client's configuration with retries off. A response that repeats no refresh token keeps the one that worked. |
+| `.custom { credential in … }` | Anything else — an OAuth token endpoint with a client id, say. |
+
+With a refresh strategy, a credential that expired while the app was closed is
+refreshed by `start()` rather than ending the session.
+
+Everything below describes the pieces the stack is made of. Read on when your
+API needs something it does not offer; the last part of
+[401 and token refresh](#401-and-token-refresh) shows the same wiring by hand.
+
 ## Storing credentials
 
 ```swift
@@ -251,8 +292,18 @@ The rules are deterministic:
   `AuthError.sessionExpired` and `onAuthFailure` runs.
 - A failed refresh does the same, and hands the underlying error to
   `onAuthFailure` so the app can tell "expired" from "server down".
+- A 401 for a token that has **already been replaced** — a slow request that
+  left before another request's refresh landed — is retried with the newer token
+  and refreshes nothing. The decider knows which token a request carried from
+  the `AuthTransport` it is given; with a `.custom` transport it cannot tell,
+  and every 401 refreshes.
 - `logout()` invalidates the coordinator, so a refresh in flight cannot re-store
-  a credential the user just discarded.
+  a credential the user just discarded — even one whose refresh call ignores
+  cancellation.
+
+### Composing the pieces by hand
+
+`AuthStack` does this for you. Written out, it is:
 
 ```swift
 let coordinator = TokenRefreshCoordinator(credentialStore: store) { credential in

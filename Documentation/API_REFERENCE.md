@@ -13,24 +13,25 @@ the index.
 | `struct LaravelClientConfiguration` | `baseURL`, `defaultHeaders`, `headerProviders`, `timeoutInterval`, `retryPolicy`, `idempotencyKeyHeader` |
 | `struct RequestOptions` | Per-request `timeout`, `headers` and `idempotencyKey`. `.none`, `.timeout(_)`, `.headers(_)`, `.idempotent(_)` |
 | `struct Request` | A transport-agnostic request: method, path, query, headers, body, timeout, idempotency key |
+| `struct QueryParameters` | A query string. A dictionary literal that may repeat a name; `init(_:)` from a `[String: String]`, `init(items:)` unsorted, `appending(_:value:)`, `appending(_:values:)` for `name[]=…` arrays |
 | `struct Response<Value>` | A decoded value plus `httpResponse`, `rawData`, `statusCode`, `headers` |
 | `enum HTTPMethod` | `.get`, `.post`, `.put`, `.patch`, `.delete` |
 | `struct EmptyResponse` | Stand-in for a body-less response, such as `204` |
 
 ```swift
 // Decoded verbs
-func get<T: Decodable>(_ path: String, query: [String: String]?, options: RequestOptions) async throws -> T
-func post<T: Decodable, B: Encodable>(_ path: String, body: B?, query: [String: String]?, options: RequestOptions) async throws -> T
-func put<T: Decodable, B: Encodable>(_ path: String, body: B?, query: [String: String]?, options: RequestOptions) async throws -> T
-func patch<T: Decodable, B: Encodable>(_ path: String, body: B?, query: [String: String]?, options: RequestOptions) async throws -> T
-func delete<T: Decodable>(_ path: String, query: [String: String]?, options: RequestOptions) async throws -> T
+func get<T: Decodable>(_ path: String, query: QueryParameters?, options: RequestOptions) async throws -> T
+func post<T: Decodable, B: Encodable>(_ path: String, body: B?, query: QueryParameters?, options: RequestOptions) async throws -> T
+func put<T: Decodable, B: Encodable>(_ path: String, body: B?, query: QueryParameters?, options: RequestOptions) async throws -> T
+func patch<T: Decodable, B: Encodable>(_ path: String, body: B?, query: QueryParameters?, options: RequestOptions) async throws -> T
+func delete<T: Decodable>(_ path: String, query: QueryParameters?, options: RequestOptions) async throws -> T
 
 // Metadata and raw payloads
-func response<T: Decodable>(_ method: HTTPMethod, _ path: String, query: [String: String]?, body: Data?, options: RequestOptions, onProgress: (@Sendable (UploadProgress) -> Void)?) async throws -> Response<T>
-func raw(_ method: HTTPMethod, _ path: String, query: [String: String]?, body: Data?, options: RequestOptions, onProgress: (@Sendable (UploadProgress) -> Void)?) async throws -> Response<Data>
+func response<T: Decodable>(_ method: HTTPMethod, _ path: String, query: QueryParameters?, body: Data?, options: RequestOptions, onProgress: (@Sendable (UploadProgress) -> Void)?) async throws -> Response<T>
+func raw(_ method: HTTPMethod, _ path: String, query: QueryParameters?, body: Data?, options: RequestOptions, onProgress: (@Sendable (UploadProgress) -> Void)?) async throws -> Response<Data>
 
 // Streaming
-func stream(_ method: HTTPMethod, _ path: String, body: Data?, query: [String: String]?, options: RequestOptions) async throws -> AsyncThrowingStream<Data, any Error>
+func stream(_ method: HTTPMethod, _ path: String, body: Data?, query: QueryParameters?, options: RequestOptions) async throws -> AsyncThrowingStream<Data, any Error>
 
 // Pipeline
 func use(_ middleware: any Middleware)
@@ -40,6 +41,28 @@ func use(retryDecider: any RetryDecider)
 
 A path that already carries a scheme is used as-is, so a fully-qualified URL —
 a presigned upload endpoint, say — goes through the same client.
+
+### Query parameters
+
+```swift
+// A literal, sorted by name: ?page=2&per_page=50
+try await client.get("/api/events", query: ["per_page": "50", "page": "2"])
+
+// A name may repeat — a PHP array: ?ids[]=1&ids[]=2
+let byID: QueryParameters = ["ids[]": "1", "ids[]": "2"]
+let same = QueryParameters().appending("ids", values: ["1", "2"])
+
+// Nested keys are names: ?filter[status]=open
+let filtered: QueryParameters = ["filter[status]": "open"]
+
+// From a dictionary built at runtime
+let fromDictionary = QueryParameters(filters)
+```
+
+Parameters are sorted by name so the same parameters always make the same URL;
+values sharing a name keep the order they were written in.
+`QueryParameters(items:)` sorts nothing, for an API that reads its query
+positionally.
 
 ### Errors
 
@@ -63,7 +86,7 @@ a presigned upload endpoint, say — goes through the same client.
 | `struct RetryPolicy` | `maxRetries`, `retryableStatusCodes`, `retryableMethods`, `backoffStrategy`, `retriesNetworkFailures`, `jitter`, `maximumRetryAfter`. `wait(forAttempt:after:now:)` honours `Retry-After`. `.default`, `.none`, `idempotentMethods` |
 | `enum RetryPolicy.Jitter` | `.none`, `.full` |
 | `enum BackoffStrategy` | `.none`, `.constant(delay:)`, `.exponential(base:maxDelay:)` |
-| `protocol RetryDecider` | `shouldRetry(_:request:attempt:)` — recovery that changes something first |
+| `protocol RetryDecider` | `shouldRetry(_:request:attempt:)` — recovery that changes something first. `shouldRetry(_:request:sent:attempt:)` also receives the `URLRequest` the failed attempt sent, and defaults to the former |
 
 ### Middleware, headers, transport
 
@@ -93,10 +116,10 @@ a presigned upload endpoint, say — goes through the same client.
 | `struct APIVersionMiddleware` | `.apiVersion(_:pathPrefix:excludedPaths:)`, `defaultExcludedPaths` |
 
 ```swift
-func page<Item>(_ path: String, query: [String: String]?, options: RequestOptions) async throws -> Page<Item>
+func page<Item>(_ path: String, query: QueryParameters?, options: RequestOptions) async throws -> Page<Item>
 func nextPage<Item>(after page: Page<Item>, options: RequestOptions) async throws -> Page<Item>?
 func previousPage<Item>(before page: Page<Item>, options: RequestOptions) async throws -> Page<Item>?
-nonisolated func pages<Item>(of type: Item.Type, at path: String, query: [String: String]?, options: RequestOptions) -> PageSequence<Item>
+nonisolated func pages<Item>(of type: Item.Type, at path: String, query: QueryParameters?, options: RequestOptions) -> PageSequence<Item>
 
 extension LaravelError {
     var validationError: LaravelValidationError? { get }
@@ -114,6 +137,8 @@ Sanctum SPA types. Both publish the same `AuthState`.
 
 | Type | Purpose |
 | --- | --- |
+| `@MainActor final class AuthStack<User>` | The pieces below, wired: `init(client:credentialStore:configuration:refresh:transport:mapper:expiryLeeway:)`, `start()`, `install()`, `login(…)`, `register(fields:)`, `logout()`, `session`, `manager`, `refreshCoordinator` |
+| `enum TokenRefreshStrategy` | `.none`, `.endpoint(field:client:)`, `.custom(_)` |
 | `actor AuthManager<User>` | `login(email:password:deviceName:extraFields:)`, `login(fields:)`, `login(identityToken:nonce:provider:extraFields:fieldNames:)`, `register(fields:)`, `logout()`, `currentUser()`, `requestPasswordReset(email:)`, `resendEmailVerification()` |
 | `struct AuthResult<User>` | The credential and, when the response carried one, the user |
 | `struct AuthConfiguration` | Every endpoint path, including `identityTokenEndpoint`. `.laravel`, `allEndpoints`, `resolvedIdentityTokenEndpoint` |
@@ -130,8 +155,8 @@ Sanctum SPA types. Both publish the same `AuthState`.
 | `struct StaticTokenProvider` | A fixed API token |
 | `struct AuthMiddleware` | `.auth(_:transport:)` |
 | `enum AuthTransport` | `.bearer`, `.scheme(String)`, `.cookie`, `.custom(_)` |
-| `actor TokenRefreshCoordinator` | `refreshIfNeeded()`, `invalidate()`, `isRefreshing` — single-flight refresh |
-| `struct AuthRefreshRetryDecider` | `init(coordinator:maxAttempts:onAuthFailure:)` |
+| `actor TokenRefreshCoordinator` | `refreshIfNeeded(rejecting:)`, `invalidate()`, `isRefreshing` — single-flight refresh |
+| `struct AuthRefreshRetryDecider` | `init(coordinator:maxAttempts:transport:onAuthFailure:)` |
 
 ### Cookie sessions (Sanctum SPA)
 

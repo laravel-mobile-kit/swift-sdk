@@ -40,11 +40,7 @@ validation failures with JSON instead of an HTML redirect.
 ## 3. Register the pipeline
 
 ```swift
-let store = KeychainCredentialStore(service: "com.example.app")
-let provider = CredentialTokenProvider(store: store)
-
 await client.use([
-    .auth(provider),        // attaches `Authorization: Bearer …`
     .validationErrors,      // turns a 422 into a LaravelValidationError
     .apiVersion(.v1),       // rewrites /api/events to /api/v1/events
 ])
@@ -53,15 +49,39 @@ await client.use([
 Middleware runs in registration order on the way out and in reverse on the way
 back.
 
-## 4. Sign in
+## 4. Wire authentication
 
 ```swift
-let auth = AuthManager<AppUser>(
+let auth = AuthStack<AppUser>(
     client: client,
-    credentialStore: store,
-    session: session          // optional, see below
+    credentialStore: KeychainCredentialStore(service: "com.example.app"),
+    refresh: .endpoint()    // or .none, when the API issues no refresh token
 )
+```
 
+That one value is the whole token setup: the credential lives in the Keychain,
+every request carries it, a `401` refreshes it once and retries, and
+`auth.session` publishes who is signed in. Creating it is synchronous, so it can
+sit in a `@StateObject` or wherever the app keeps its dependencies.
+
+Ten concurrent 401s produce one refresh, not ten. If the refresh fails, the
+session ends and the UI follows.
+
+Each piece is also public on its own — `AuthMiddleware`,
+`TokenRefreshCoordinator`, `AuthRefreshRetryDecider`, `AuthSession`,
+`AuthManager` — for an app whose API needs a composition this one does not
+offer. See [Authentication](AUTHENTICATION.md#composing-the-pieces-by-hand).
+
+> **Does your API issue no token?** Laravel's own API starter kit
+> (`breeze:install api`) authenticates with a session cookie instead. Steps 4
+> to 6 then look different — `LaravelClient.sanctumSPA`, `SanctumSPAAuth`, and
+> `SanctumSPASession` replace the Keychain and `AuthStack`. Everything else on
+> this page is unchanged. See
+> [Authentication](AUTHENTICATION.md#cookie-sessions-sanctum-spa-breeze-api).
+
+## 5. Sign in
+
+```swift
 let result = try await auth.login(
     email: "ada@example.com",
     password: "secret",
@@ -72,77 +92,34 @@ let result = try await auth.login(
 The issued credential is stored in the Keychain, and every later request carries
 it.
 
-> **Does your API issue no token?** Laravel's own API starter kit
-> (`breeze:install api`) authenticates with a session cookie instead. Steps 4
-> to 6 then look different — `LaravelClient.sanctumSPA`, `SanctumSPAAuth`, and
-> `SanctumSPASession` replace the Keychain, `AuthManager`, and the refresh
-> coordinator. Everything else on this page is unchanged. See
-> [Authentication](AUTHENTICATION.md#cookie-sessions-sanctum-spa-breeze-api).
-
-## 5. Restore the session at launch
-
-```swift
-@MainActor
-final class AppModel: ObservableObject {
-    let session: AuthSession<AppUser>
-
-    init(client: LaravelClient, store: any CredentialStore, provider: CredentialTokenProvider) {
-        session = AuthSession(client: client, credentialStore: store, tokenProvider: provider)
-    }
-}
-```
+## 6. Restore the session at launch
 
 ```swift
 struct RootView: View {
-    @EnvironmentObject var model: AppModel
+    let auth: AuthStack<AppUser>
+    @ObservedObject var session: AuthSession<AppUser>
 
     var body: some View {
         Group {
-            switch model.session.state {
+            switch session.state {
             case .unknown, .restoring: ProgressView()
             case .unauthenticated: LoginView()
             case let .authenticated(user): HomeView(user: user)
             case .unverified: OfflineRetryView()
             }
         }
-        .task { await model.session.restore() }
+        .task { await auth.start() }
     }
 }
 ```
+
+`start()` registers the authentication pipeline on the client and restores
+whatever session is on the device. Call it once, before the first request.
 
 `.unverified` is the state that matters most: a credential exists but the server
 could not be reached. The credential is kept, so a retry signs the user straight
 back in instead of dumping them on a login screen because the train went into a
 tunnel.
-
-## 6. Handle 401s once
-
-```swift
-let coordinator = TokenRefreshCoordinator(credentialStore: store) { credential in
-    guard let refreshToken = credential.refreshToken else { throw AuthError.noRefreshToken }
-
-    let response = try await refreshClient.raw(
-        .post,
-        "/api/auth/refresh",
-        body: try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
-    )
-    return try AuthResponseMapper<AppUser>.laravel.makeCredential(response.rawData)
-}
-
-await client.use(
-    retryDecider: AuthRefreshRetryDecider(
-        coordinator: coordinator,
-        onAuthFailure: session.authFailureHandler()
-    )
-)
-```
-
-Any request that comes back 401 now refreshes the token once and retries itself.
-Ten concurrent 401s produce one refresh, not ten. If the refresh fails, the
-session ends and the UI follows.
-
-Use a second client for the refresh call: it must not carry the token being
-replaced, and it must not be able to trigger a refresh of its own.
 
 ## 7. Read data
 

@@ -169,6 +169,18 @@ Throwing from a decider fails the request with a more meaningful error than the
 server's: that is how `AuthRefreshRetryDecider` reports
 `AuthError.sessionExpired` instead of a bare 401.
 
+A decider whose answer depends on what actually went out — after headers and
+middleware — implements the longer form instead, and is handed the `URLRequest`
+of the failed attempt:
+
+```swift
+func shouldRetry(_ error: LaravelError, request: Request, sent: URLRequest?, attempt: Int) async throws -> Bool
+```
+
+`AuthRefreshRetryDecider` uses it to see which token was rejected, so a 401 for
+a token that has already been replaced is retried rather than refreshed again.
+`sent` is `nil` when the attempt failed before a request was built.
+
 ## Transports
 
 For everything below the request — certificate pinning, a shared `URLSession`,

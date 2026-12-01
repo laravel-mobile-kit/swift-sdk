@@ -16,55 +16,46 @@ enum QuickStartSnippets {
     }
 
     static func registerPipeline(client: LaravelClient) async {
-        let store = KeychainCredentialStore(service: "com.example.app")
-        let provider = CredentialTokenProvider(store: store)
-
         await client.use([
-            .auth(provider),
             .validationErrors,
             .apiVersion(.v1),
         ])
     }
 
-    static func signIn(client: LaravelClient, session: AuthSession<AppUser>) async throws {
-        let store = KeychainCredentialStore(service: "com.example.app")
-        let auth = AuthManager<AppUser>(
+    @MainActor
+    static func wireAuthentication(client: LaravelClient) -> AuthStack<AppUser> {
+        let auth = AuthStack<AppUser>(
             client: client,
-            credentialStore: store,
-            session: session
+            credentialStore: KeychainCredentialStore(service: "com.example.app"),
+            refresh: .endpoint()
         )
+        return auth
+    }
 
-        _ = try await auth.login(
+    @MainActor
+    static func signIn(auth: AuthStack<AppUser>) async throws {
+        let result = try await auth.login(
             email: "ada@example.com",
             password: "secret",
             deviceName: "iPhone"
         )
+        _ = result
     }
 
-    static func handleUnauthorized(
-        client: LaravelClient,
-        refreshClient: LaravelClient,
-        session: AuthSession<AppUser>
-    ) async {
-        let store = KeychainCredentialStore(service: "com.example.app")
+    @MainActor
+    static func restoreAtLaunch(auth: AuthStack<AppUser>) async {
+        await auth.start()
+    }
 
-        let coordinator = TokenRefreshCoordinator(credentialStore: store) { credential in
-            guard let refreshToken = credential.refreshToken else { throw AuthError.noRefreshToken }
+    static func queryParameters(client: LaravelClient, filters: [String: String]) async throws {
+        let _: [Event] = try await client.get("/api/events", query: ["per_page": "50", "page": "2"])
 
-            let response = try await refreshClient.raw(
-                .post,
-                "/api/auth/refresh",
-                body: try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
-            )
-            return try AuthResponseMapper<AppUser>.laravel.makeCredential(response.rawData)
-        }
+        let byID: QueryParameters = ["ids[]": "1", "ids[]": "2"]
+        let same = QueryParameters().appending("ids", values: ["1", "2"])
+        let filtered: QueryParameters = ["filter[status]": "open"]
+        let fromDictionary = QueryParameters(filters)
 
-        await client.use(
-            retryDecider: AuthRefreshRetryDecider(
-                coordinator: coordinator,
-                onAuthFailure: session.authFailureHandler()
-            )
-        )
+        _ = (byID, same, filtered, fromDictionary)
     }
 
     static func readData(client: LaravelClient, id: Int) async throws {

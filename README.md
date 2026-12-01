@@ -57,13 +57,15 @@ let client = LaravelClient(
     configuration: LaravelClientConfiguration(baseURL: baseURL)
 )
 
-// 2. The pipeline: tokens on the way out, Laravel errors on the way back.
-let store = KeychainCredentialStore(service: "com.example.app")
-let provider = CredentialTokenProvider(store: store)
-await client.use([.auth(provider), .validationErrors])
+// 2. Laravel's validation errors, as Swift errors.
+await client.use(.validationErrors)
 
-// 3. Sign in.
-let auth = AuthManager<AppUser>(client: client, credentialStore: store)
+// 3. Authentication: Keychain storage, tokens on every request, refresh on 401.
+let auth = AuthStack<AppUser>(
+    client: client,
+    credentialStore: KeychainCredentialStore(service: "com.example.app")
+)
+await auth.start()
 try await auth.login(email: email, password: password)
 
 // 4. Use the API.
@@ -91,11 +93,17 @@ runnable SwiftUI application is in [`Examples/QuickStart`](Examples/QuickStart).
 - [Changelog](CHANGELOG.md) — what changed in each release
 - [Definition of Done](Documentation/DEFINITION_OF_DONE.md) — the MVP checklist and the test that accepts each item
 
+## Building with an AI coding agent
+
+[`Agents/`](Agents) holds instructions that make Claude Code, Codex, Cursor and
+the like build an iOS app on the kit instead of writing their own networking
+layer — worth installing before the agent writes its first line.
+
 ## Requirements
 
 iOS 15+, macOS 12+, tvOS 15+, watchOS 8+, Swift 6.0+. The integration suite is
-run against Laravel 12; 10, 11 and 13 are expected to work but are not covered
-by a run — see [Compatibility](Documentation/COMPATIBILITY.md).
+run against Laravel 12 and 13; 10 and 11 are expected to work but are not
+covered by a run — see [Compatibility](Documentation/COMPATIBILITY.md).
 
 ## Tests
 
@@ -113,3 +121,11 @@ Both fixtures in [`TestApp/`](TestApp) are generated from the official skeleton,
 so the kit is verified against Laravel's actual responses rather than mocks of
 them. The second one is `php artisan breeze:install api` with nothing of ours
 added, which is how starter-kit compatibility is kept honest.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+This is an independent open-source project. It is not affiliated with, endorsed
+by, or sponsored by Laravel Holdings Inc. "Laravel" is a trademark of Laravel
+Holdings Inc.
