@@ -14,7 +14,7 @@ extension LaravelClient {
     public func response<T: Decodable>(
         _ method: HTTPMethod,
         _ path: String,
-        query: [String: String]? = nil,
+        query: QueryParameters? = nil,
         body: Data? = nil,
         options: RequestOptions = .none,
         onProgress: (@Sendable (UploadProgress) -> Void)? = nil
@@ -41,7 +41,7 @@ extension LaravelClient {
     public func raw(
         _ method: HTTPMethod,
         _ path: String,
-        query: [String: String]? = nil,
+        query: QueryParameters? = nil,
         body: Data? = nil,
         options: RequestOptions = .none,
         onProgress: (@Sendable (UploadProgress) -> Void)? = nil

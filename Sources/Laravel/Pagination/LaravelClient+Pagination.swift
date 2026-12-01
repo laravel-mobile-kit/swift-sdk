@@ -10,7 +10,7 @@ extension LaravelClient {
     /// ```
     public func page<Item: Decodable & Sendable>(
         _ path: String,
-        query: [String: String]? = nil,
+        query: QueryParameters? = nil,
         options: RequestOptions = .none
     ) async throws -> Page<Item> {
         try await get(path, query: query, options: options)
@@ -50,7 +50,7 @@ extension LaravelClient {
     public nonisolated func pages<Item: Decodable & Sendable>(
         of type: Item.Type,
         at path: String,
-        query: [String: String]? = nil,
+        query: QueryParameters? = nil,
         options: RequestOptions = .none
     ) -> PageSequence<Item> {
         PageSequence(client: self, path: path, query: query, options: options)
@@ -76,7 +76,7 @@ extension Page {
 /// A request that fetches one adjacent page.
 struct PageStep: Sendable, Hashable {
     let path: String
-    let query: [String: String]?
+    let query: QueryParameters?
 }
 
 /// An asynchronous sequence over the pages of one endpoint.
@@ -85,7 +85,7 @@ public struct PageSequence<Item: Decodable & Sendable>: AsyncSequence, Sendable 
 
     let client: LaravelClient
     let path: String
-    let query: [String: String]?
+    let query: QueryParameters?
     let options: RequestOptions
 
     public func makeAsyncIterator() -> AsyncIterator {

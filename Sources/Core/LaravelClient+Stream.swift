@@ -45,7 +45,7 @@ extension LaravelClient {
         _ method: HTTPMethod,
         _ path: String,
         body: Data? = nil,
-        query: [String: String]? = nil,
+        query: QueryParameters? = nil,
         options: RequestOptions = .none
     ) async throws -> AsyncThrowingStream<Data, any Error> {
         let request = makeRequest(method, path, query: query, options: options, body: body)
@@ -68,8 +68,11 @@ extension LaravelClient {
 
         while true {
             try checkCancellation()
+            var sent: URLRequest?
             do {
-                return try await openStream(request)
+                let urlRequest = try await prepare(request)
+                sent = urlRequest
+                return try await openStream(urlRequest)
             } catch let error as LaravelError {
                 if policyAttempt < policy.maxRetries,
                    policy.shouldRetry(error, request: request),
@@ -80,9 +83,10 @@ extension LaravelClient {
                 }
 
                 guard recoveryAttempt < Self.maxRecoveryRetries,
-                      try await shouldRecoverStream(
+                      try await shouldRecover(
                           from: error,
                           request: request,
+                          sent: sent,
                           attempt: recoveryAttempt
                       )
                 else {
@@ -93,18 +97,13 @@ extension LaravelClient {
         }
     }
 
-    /// One attempt: build the request, send it, validate the head.
+    /// One attempt: send the prepared request, validate the head.
     private func openStream(
-        _ request: Request
+        _ urlRequest: URLRequest
     ) async throws -> AsyncThrowingStream<Data, any Error> {
         guard let transport = transport as? any StreamingTransport else {
             throw LaravelError.streamingUnsupported
         }
-
-        let urlRequest = try await applyRequestMiddlewares(
-            to: buildURLRequest(from: request, headers: await resolveHeaders(for: request))
-        )
-        try checkCancellation()
 
         let opened: HTTPResponseStream
         do {
@@ -140,20 +139,6 @@ extension LaravelClient {
             for try await chunk in body { data.append(chunk) }
         } catch {}
         return data
-    }
-
-    /// Asks each decider, in order, whether the request can be sent again.
-    private func shouldRecoverStream(
-        from error: LaravelError,
-        request: Request,
-        attempt: Int
-    ) async throws -> Bool {
-        for decider in retryDeciders {
-            if try await decider.shouldRetry(error, request: request, attempt: attempt) {
-                return true
-            }
-        }
-        return false
     }
 
     /// Waits between attempts, reporting cancellation as ``LaravelError/cancelled``.

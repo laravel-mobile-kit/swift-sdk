@@ -16,7 +16,9 @@ import Foundation
 /// mutable state — middlewares, and later the auth session — stays serialized.
 public actor LaravelClient {
     /// Configuration captured when the client was created.
-    public let configuration: LaravelClientConfiguration
+    ///
+    /// Immutable, so it can be read without hopping onto the actor.
+    public nonisolated let configuration: LaravelClientConfiguration
 
     /// Transport used to execute requests.
     let transport: any HTTPTransport
@@ -67,7 +69,7 @@ public actor LaravelClient {
     @discardableResult
     public func get<T: Decodable>(
         _ path: String,
-        query: [String: String]? = nil,
+        query: QueryParameters? = nil,
         options: RequestOptions = .none
     ) async throws -> T {
         try await executeRequest(makeRequest(.get, path, query: query, options: options))
@@ -78,7 +80,7 @@ public actor LaravelClient {
     public func post<T: Decodable, B: Encodable>(
         _ path: String,
         body: B?,
-        query: [String: String]? = nil,
+        query: QueryParameters? = nil,
         options: RequestOptions = .none
     ) async throws -> T {
         try await execute(.post, path, body: body, query: query, options: options)
@@ -89,7 +91,7 @@ public actor LaravelClient {
     public func put<T: Decodable, B: Encodable>(
         _ path: String,
         body: B?,
-        query: [String: String]? = nil,
+        query: QueryParameters? = nil,
         options: RequestOptions = .none
     ) async throws -> T {
         try await execute(.put, path, body: body, query: query, options: options)
@@ -100,7 +102,7 @@ public actor LaravelClient {
     public func patch<T: Decodable, B: Encodable>(
         _ path: String,
         body: B?,
-        query: [String: String]? = nil,
+        query: QueryParameters? = nil,
         options: RequestOptions = .none
     ) async throws -> T {
         try await execute(.patch, path, body: body, query: query, options: options)
@@ -110,7 +112,7 @@ public actor LaravelClient {
     @discardableResult
     public func delete<T: Decodable>(
         _ path: String,
-        query: [String: String]? = nil,
+        query: QueryParameters? = nil,
         options: RequestOptions = .none
     ) async throws -> T {
         try await executeRequest(makeRequest(.delete, path, query: query, options: options))
@@ -122,7 +124,7 @@ public actor LaravelClient {
     func makeRequest(
         _ method: HTTPMethod,
         _ path: String,
-        query: [String: String]?,
+        query: QueryParameters?,
         options: RequestOptions,
         body: Data? = nil
     ) -> Request {
@@ -142,7 +144,7 @@ public actor LaravelClient {
         _ method: HTTPMethod,
         _ path: String,
         body: B?,
-        query: [String: String]?,
+        query: QueryParameters?,
         options: RequestOptions
     ) async throws -> T {
         let encodedBody: Data?

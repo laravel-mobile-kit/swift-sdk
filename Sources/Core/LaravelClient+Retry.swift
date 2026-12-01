@@ -31,8 +31,16 @@ extension LaravelClient {
 
         while true {
             try checkCancellation()
+            // What this attempt put on the wire, once it got that far.
+            var sent: URLRequest?
             do {
-                let (data, response) = try await send(request, uploadProgress: uploadProgress)
+                let urlRequest = try await prepare(request)
+                sent = urlRequest
+                let (data, response) = try await send(
+                    urlRequest,
+                    for: request,
+                    uploadProgress: uploadProgress
+                )
                 try validateHTTPStatus(response, data: data)
                 return (data, response)
             } catch let error as LaravelError {
@@ -48,7 +56,12 @@ extension LaravelClient {
                 }
 
                 guard recoveryAttempt < Self.maxRecoveryRetries,
-                      try await shouldRecover(from: error, request: request, attempt: recoveryAttempt)
+                      try await shouldRecover(
+                          from: error,
+                          request: request,
+                          sent: sent,
+                          attempt: recoveryAttempt
+                      )
                 else {
                     throw error
                 }
@@ -58,13 +71,14 @@ extension LaravelClient {
     }
 
     /// Asks each decider, in order, whether the request can be sent again.
-    private func shouldRecover(
+    func shouldRecover(
         from error: LaravelError,
         request: Request,
+        sent: URLRequest?,
         attempt: Int
     ) async throws -> Bool {
         for decider in retryDeciders {
-            if try await decider.shouldRetry(error, request: request, attempt: attempt) {
+            if try await decider.shouldRetry(error, request: request, sent: sent, attempt: attempt) {
                 return true
             }
         }

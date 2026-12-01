@@ -19,24 +19,36 @@ extension LaravelClient {
         return try decode(T.self, from: data)
     }
 
-    /// Executes a prepared request and returns the payload with its metadata.
+    /// Builds the `URLRequest` for one attempt and runs it through middleware.
     ///
-    /// Cancellation is honoured before the request leaves the client, and the
-    /// effective timeout — per-request if given, client-wide otherwise — bounds
-    /// how long the transport may take.
-    func send(
-        _ request: Request,
-        uploadProgress: (@Sendable (UploadProgress) -> Void)? = nil
-    ) async throws -> (Data, HTTPURLResponse) {
+    /// This is a step of its own so the retry loop can see exactly what was
+    /// sent: a decider recovering from a `401` needs to know which token the
+    /// failed attempt carried.
+    func prepare(_ request: Request) async throws -> URLRequest {
         try checkCancellation()
 
-        let transport = self.transport
         do {
             let urlRequest = try await applyRequestMiddlewares(
                 to: buildURLRequest(from: request, headers: await resolveHeaders(for: request))
             )
             try checkCancellation()
+            return urlRequest
+        } catch is CancellationError {
+            throw LaravelError.cancelled
+        }
+    }
 
+    /// Sends a prepared request and returns the payload with its metadata.
+    ///
+    /// The effective timeout — per-request if given, client-wide otherwise —
+    /// bounds how long the transport may take.
+    func send(
+        _ urlRequest: URLRequest,
+        for request: Request,
+        uploadProgress: (@Sendable (UploadProgress) -> Void)? = nil
+    ) async throws -> (Data, HTTPURLResponse) {
+        let transport = self.transport
+        do {
             let (data, response) = try await withTimeout(
                 request.timeout ?? configuration.timeoutInterval
             ) {
@@ -92,10 +104,7 @@ extension LaravelClient {
             throw LaravelError.invalidURL(request.path)
         }
         if let query = request.query, !query.isEmpty {
-            let items = query
-                .map { URLQueryItem(name: $0.key, value: $0.value) }
-                .sorted { $0.name < $1.name }
-            components.queryItems = (components.queryItems ?? []) + items
+            components.queryItems = (components.queryItems ?? []) + query.items
         }
         guard let resolved = components.url else {
             throw LaravelError.invalidURL(request.path)

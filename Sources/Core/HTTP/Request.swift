@@ -11,7 +11,7 @@ public struct Request: Sendable, Hashable {
     /// Path relative to the client's base URL, for example `/api/events`.
     public var path: String
     /// Query parameters appended to the URL, if any.
-    public var query: [String: String]?
+    public var query: QueryParameters?
     /// Per-request headers, merged over the client's default headers.
     public var headers: [String: String]
     /// Already-encoded request body, if any.
@@ -28,7 +28,7 @@ public struct Request: Sendable, Hashable {
     public init(
         method: HTTPMethod,
         path: String,
-        query: [String: String]? = nil,
+        query: QueryParameters? = nil,
         headers: [String: String] = [:],
         body: Data? = nil,
         timeout: TimeInterval? = nil,
