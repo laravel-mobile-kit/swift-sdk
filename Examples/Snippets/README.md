@@ -13,6 +13,7 @@ copied wholesale. Read the guides; this exists to keep them honest.
 
 | File | Guide |
 | --- | --- |
+| `AgentGuideSnippets.swift` | `Agents/laravel-mobile-kit/SKILL.md` |
 | `QuickStartSnippets.swift` | `README.md`, `QUICK_START.md` |
 | `AuthenticationSnippets.swift` | `AUTHENTICATION.md` |
 | `PaginationSnippets.swift` | `PAGINATION.md` |
