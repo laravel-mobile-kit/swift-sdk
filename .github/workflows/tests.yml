@@ -20,8 +20,18 @@ jobs:
         run: swift test
 
   integration:
-    name: Integration tests against Laravel
+    name: Integration tests against Laravel ${{ matrix.laravel }}
     runs-on: macos-15
+    strategy:
+      # One release failing says nothing about the others.
+      fail-fast: false
+      matrix:
+        # Every release Composer will still install. Laravel 11 is past its
+        # security window and its advisories block `create-project`.
+        laravel: ['12', '13']
+    env:
+      # Read by both fixture scripts.
+      LARAVEL_VERSION: ^${{ matrix.laravel }}.0
     steps:
       - uses: actions/checkout@v4
 

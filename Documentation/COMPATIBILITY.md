@@ -4,16 +4,16 @@
 
 | Mobile Kit SDK | Laravel API contract | Laravel framework | Swift | iOS | macOS | tvOS | watchOS |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0.2.x | unversioned, `/v1` | 12 (verified); 10, 11 and 13 expected | 6.0+ | 15+ | 12+ | 15+ | 8+ |
+| 0.2.x | unversioned, `/v1` | 12 and 13 (verified); 10 and 11 expected | 6.0+ | 15+ | 12+ | 15+ | 8+ |
 
 The three version axes move independently: the SDK version, the version of your
 API (`/api/v1`), and the Laravel release the server runs. Shipping Mobile Kit 1.0
 does not imply API v1, and upgrading Laravel does not require a new SDK.
 
 The integration suite runs against a Laravel application generated from the
-official skeleton — see [Testing](TESTING.md). Laravel 12 is what CI builds and
-what every release has been tested on. `LARAVEL_VERSION` selects a different
-release for a local run:
+official skeleton — see [Testing](TESTING.md). CI builds it once per release in
+its matrix, Laravel 12 and 13, and runs both the token suite and the starter-kit
+suite against each. `LARAVEL_VERSION` selects a release for a local run:
 
 ```sh
 rm -rf TestApp/.laravel
@@ -24,10 +24,13 @@ The `rm` is not optional: the fixture is created once, and with `TestApp/.larave
 already on disk the variable is read by nothing and the old application is served
 instead — a run that looks like it proved something about another release.
 
-Laravel 10, 11 and 13 are expected to work — the kit uses only conventions that
+Laravel 10 and 11 are expected to work — the kit uses only conventions that
 have been stable since Laravel 8 — but no run here covers them, so treat them as
-unverified rather than guaranteed. Verifying one means adding it to the CI
-matrix, not remembering a local run.
+unverified rather than guaranteed. Neither can join the matrix as it stands:
+both are past their security window, and Composer refuses to install a framework
+release with open advisories, so `create-project` fails before there is a
+fixture to test. Laravel 10 also predates `install:api`, which the fixture
+script relies on.
 
 ## Supported Laravel conventions
 
