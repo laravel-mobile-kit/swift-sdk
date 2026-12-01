@@ -1,20 +1,18 @@
+import Combine
 import Foundation
 
 import LaravelMobileKit
 
 /// The one place the kit is wired up.
 ///
-/// This is the canonical composition an application writes once at launch:
+/// This is the composition an application writes once at launch. `AuthStack`
+/// is most of it:
 ///
 /// ```
 /// KeychainCredentialStore   ← where the token lives
 ///         ↓
-/// CredentialTokenProvider   ← reads it for every request
-///         ↓
-/// AuthMiddleware            ← attaches `Authorization: Bearer …`
-///         ↓
-/// AuthRefreshRetryDecider   ← turns a 401 into one refresh and one retry
-///         ↓
+/// AuthStack                 ← attaches the token, refreshes it once on a 401,
+///         ↓                   retries, and runs the sign-in flows
 /// AuthSession               ← what SwiftUI switches on
 /// ```
 ///
@@ -24,11 +22,13 @@ import LaravelMobileKit
 final class AppEnvironment: ObservableObject {
     let configuration: AppConfiguration
     let client: LaravelClient
-    let session: AuthSession<AppUser>
-    let auth: AuthManager<AppUser>
+    let auth: AuthStack<AppUser>
 
-    private let credentialStore: any CredentialStore
+    /// The state the views switch on.
+    var session: AuthSession<AppUser> { auth.session }
+
     private var hasStarted = false
+    private var sessionChanges: AnyCancellable?
 
     init(configuration: AppConfiguration = .default) {
         self.configuration = configuration
@@ -44,7 +44,6 @@ final class AppEnvironment: ObservableObject {
         #else
         let store = KeychainCredentialStore(service: configuration.keychainService)
         #endif
-        self.credentialStore = store
 
         let client = LaravelClient(
             configuration: LaravelClientConfiguration(
@@ -56,58 +55,21 @@ final class AppEnvironment: ObservableObject {
         )
         self.client = client
 
-        // The refresh call runs on its own client: it must not carry the token
-        // being replaced, and it must not be able to trigger a second refresh.
-        let refreshClient = LaravelClient(
-            configuration: LaravelClientConfiguration(
-                baseURL: configuration.baseURL,
-                retryPolicy: .none
-            )
+        // `.endpoint()` posts the refresh token to `/api/auth/refresh` on a
+        // client of its own: the call must not carry the token being replaced,
+        // and it must not be able to trigger a second refresh.
+        self.auth = AuthStack<AppUser>(
+            client: client,
+            credentialStore: store,
+            refresh: .endpoint()
         )
-        let coordinator = TokenRefreshCoordinator(credentialStore: store) { credential in
-            guard let refreshToken = credential.refreshToken else {
-                throw AuthError.noRefreshToken
-            }
-            let response = try await refreshClient.raw(
-                .post,
-                "/api/auth/refresh",
-                body: try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
-            )
-            return try AuthResponseMapper<AppUser>.laravel.makeCredential(response.rawData)
+
+        // Views observe this object, not the session inside it, so the
+        // session's changes are republished as this object's own.
+        sessionChanges = auth.session.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
         }
-
-        let provider = CredentialTokenProvider(store: store)
-        let session = AuthSession<AppUser>(
-            client: client,
-            credentialStore: store,
-            tokenProvider: provider
-        )
-        self.session = session
-
-        self.auth = AuthManager<AppUser>(
-            client: client,
-            credentialStore: store,
-            session: session,
-            refreshCoordinator: coordinator
-        )
-
-        self.pendingMiddlewares = [
-            .auth(provider),
-            .validationErrors,
-            .apiVersion(
-                configuration.apiVersion,
-                // The fixture's whole `/api/auth` surface stays unversioned.
-                excludedPaths: APIVersionMiddleware.defaultExcludedPaths.union(["/api/auth"])
-            ),
-        ]
-        self.pendingRetryDecider = AuthRefreshRetryDecider(
-            coordinator: coordinator,
-            onAuthFailure: session.authFailureHandler()
-        )
     }
-
-    private let pendingMiddlewares: [any Middleware]
-    private let pendingRetryDecider: AuthRefreshRetryDecider
 
     /// Registers the pipeline and restores whatever session is on the device.
     ///
@@ -116,9 +78,15 @@ final class AppEnvironment: ObservableObject {
         guard !hasStarted else { return }
         hasStarted = true
 
-        await client.use(pendingMiddlewares)
-        await client.use(retryDecider: pendingRetryDecider)
-        await session.restore()
+        await client.use([
+            .validationErrors,
+            .apiVersion(
+                configuration.apiVersion,
+                // The fixture's whole `/api/auth` surface stays unversioned.
+                excludedPaths: APIVersionMiddleware.defaultExcludedPaths.union(["/api/auth"])
+            ),
+        ])
+        await auth.start()
     }
 
     // MARK: - Flows the views call
