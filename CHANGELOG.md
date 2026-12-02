@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+Token authentication in one value, queries that repeat a name, and a generator
+that writes a Swift client from the Laravel app's OpenAPI document. One change
+is source-breaking: `query:` parameters take `QueryParameters`.
 
 ### Added
 
