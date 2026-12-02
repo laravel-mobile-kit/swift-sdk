@@ -27,3 +27,7 @@ DerivedData/
 # Generated Laravel fixture (see TestApp/README.md)
 TestApp/.laravel/
 TestApp/.breeze/
+
+# Resolved versions belong to the apps using the kit, not to the kit
+/Package.resolved
+Examples/*/Package.resolved
