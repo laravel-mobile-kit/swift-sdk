@@ -4,6 +4,22 @@
 
 ### Added
 
+- **Client generation.** `php artisan mobile:generate`, from the new Composer
+  package in [`LaravelPackage/`](LaravelPackage), writes Swift models and
+  endpoints from the OpenAPI document Scramble produces. Paginators become
+  `Page`, single resources are unwrapped from `data`, `422`s and `401`s are left
+  to the kit, `/api/user` becomes the `User` for `AuthStack<User>`, and
+  `--check` fails CI when the client is out of date. The client generated for
+  the test fixture is compiled and run against it, and the generator is also
+  tested against a third-party starter kit,
+  [grazulex/laravel-api-kit](https://github.com/Grazulex/laravel-api-kit), with
+  versioned routes and a `{success, message, data}` response helper. See
+  [Generating a client](Documentation/CODE_GENERATION.md). Not yet on Packagist.
+- `AuthManager.resendEmailVerification(fields:)` and the `SanctumSPAAuth`
+  equivalent send a body, for an API whose resend route asks which account —
+  `["email": email]`. Without fields nothing is sent, as before.
+- `AuthConfiguration.signInEndpoints`: login, registration and the
+  identity-token exchange.
 - **`AuthStack`.** Token authentication wired in one value: the token provider,
   `AuthMiddleware`, single-flight refresh on `401`, `AuthSession` and
   `AuthManager`, sharing one store and one configuration. Creating it is
@@ -37,9 +53,22 @@
   rather than 12 alone.
 - `LaravelClient.configuration` is `nonisolated`, so it can be read without
   `await`.
+- `currentUser()`, and the session's check on launch, read the user from `data`
+  when the user endpoint wraps it — an API Resource, or a response helper's
+  `{"success": true, "message": "…", "data": {…}}` — and from the top level
+  otherwise. A custom `loadUser:` was needed for this before.
 
 ### Fixed
 
+- **A wrong password reported as `AuthError.sessionExpired`.** An API that
+  answers a failed login with `401` rather than `422` had the refresh decider
+  treat it as a rejected token: the session was ended and the caller saw
+  `sessionExpired`. A `401` from a sign-in route now reaches the caller as the
+  `LaravelError` it is. `AuthRefreshRetryDecider` takes the routes as
+  `signInPaths:`; `AuthStack` passes them.
+- The test fixture's `POST /api/events` answered `is_published: null` for an
+  event the same API later reports as published, because the model never saw
+  the column default. Found by running the generated client against it.
 - **`TokenRefreshCoordinator` could run two refreshes at once after
   `invalidate()`.** A caller whose refresh had been cancelled cleared the
   coordinator's in-flight task when it resumed — including a newer refresh

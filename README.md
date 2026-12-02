@@ -75,6 +75,25 @@ let page: Page<Event> = try await client.page("/api/events")
 The full walk-through is in [Quick Start](Documentation/QUICK_START.md), and a
 runnable SwiftUI application is in [`Examples/QuickStart`](Examples/QuickStart).
 
+## Generating a client
+
+Hand-written models always work. For an API with many endpoints, the Laravel
+side can write them instead, from the OpenAPI document Scramble produces:
+
+```sh
+php artisan mobile:generate --swift=../ios/App/API
+```
+
+```swift
+let api = API(client: client)
+let events = try await api.event.index()            // Page<Event>
+let event = try await api.event.store(title: "Launch", startsAt: date)
+```
+
+Paginators become `Page`, resources are unwrapped from `data`, validation and
+authentication are left to the kit, and `--check` in CI catches an API the app
+has not caught up with. See [Generating a client](Documentation/CODE_GENERATION.md).
+
 ## Documentation
 
 - [Installation](Documentation/INSTALLATION.md) — Swift Package Manager, module choices
@@ -88,6 +107,7 @@ runnable SwiftUI application is in [`Examples/QuickStart`](Examples/QuickStart).
 - [Middleware](Documentation/MIDDLEWARE.md) — request/response interception, retry deciders
 - [API reference](Documentation/API_REFERENCE.md) — every public type
 - [Compatibility](Documentation/COMPATIBILITY.md) — Laravel, Swift, and platform versions
+- [Generating a client](Documentation/CODE_GENERATION.md) — Swift models and endpoints from your Laravel app
 - [Migration](Documentation/MIGRATION.md) — from a hand-written networking layer
 - [Testing](Documentation/TESTING.md) — running the suites, including against a real Laravel app
 - [Changelog](CHANGELOG.md) — what changed in each release

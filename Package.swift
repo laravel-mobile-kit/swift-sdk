@@ -58,6 +58,14 @@ let package = Package(
             dependencies: ["LaravelMobileKit"],
             path: "Tests/LaravelMobileKitIntegrationTests"
         ),
+        // The client `php artisan mobile:generate` writes for the fixture in
+        // TestApp/, compiled here and run against it. The live suite is skipped
+        // unless LARAVEL_TEST_URL points at a running instance.
+        .testTarget(
+            name: "LaravelMobileKitGeneratedClientTests",
+            dependencies: ["LaravelMobileKit"],
+            path: "Tests/LaravelMobileKitGeneratedClientTests"
+        ),
     ],
     swiftLanguageModes: [.v6]
 )
