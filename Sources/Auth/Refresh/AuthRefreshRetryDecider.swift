@@ -20,7 +20,9 @@ import LaravelMobileKitCore
 ///
 /// ## Retry rules
 ///
-/// - Only `401` responses are eligible.
+/// - Only `401` responses are eligible, and not those from `signInPaths`: a
+///   login route that answers a wrong password with `401` is judging the
+///   credentials sent, not a stored token, so its error reaches the caller.
 /// - A `401` for a token the store has already replaced — a slow request that
 ///   left before another request's refresh landed — is retried with the newer
 ///   token and refreshes nothing.
@@ -33,6 +35,7 @@ public struct AuthRefreshRetryDecider: RetryDecider {
     private let coordinator: TokenRefreshCoordinator
     private let maxAttempts: Int
     private let transport: AuthTransport
+    private let signInPaths: Set<String>
     private let onAuthFailure: (@Sendable (any Error) async -> Void)?
 
     /// - Parameters:
@@ -42,17 +45,21 @@ public struct AuthRefreshRetryDecider: RetryDecider {
     ///   - transport: How the ``AuthMiddleware`` attaches the token, so the
     ///     decider can tell which token a failed request carried. Match the
     ///     middleware's; with a custom transport every `401` refreshes.
+    ///   - signInPaths: Routes that exchange credentials for a token, such as
+    ///     `/api/login`, whose `401` is passed through untouched.
     ///   - onAuthFailure: Runs when the session cannot be renewed — wire it to
     ///     `AuthSession.logout()` to move the UI to a signed-out state.
     public init(
         coordinator: TokenRefreshCoordinator,
         maxAttempts: Int = 1,
         transport: AuthTransport = .bearer,
+        signInPaths: Set<String> = [],
         onAuthFailure: (@Sendable (any Error) async -> Void)? = nil
     ) {
         self.coordinator = coordinator
         self.maxAttempts = max(1, maxAttempts)
         self.transport = transport
+        self.signInPaths = signInPaths
         self.onAuthFailure = onAuthFailure
     }
 
@@ -70,7 +77,7 @@ public struct AuthRefreshRetryDecider: RetryDecider {
         sent: URLRequest?,
         attempt: Int
     ) async throws -> Bool {
-        guard error.isUnauthorized else { return false }
+        guard error.isUnauthorized, !signInPaths.contains(request.path) else { return false }
 
         guard attempt < maxAttempts else {
             // The token was refreshed and the server still says no.

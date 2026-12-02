@@ -61,13 +61,17 @@ public final class AuthSession<User: Decodable & Sendable>: ObservableObject {
         self.client = client
         self.credentialStore = credentialStore
         self.tokenProvider = tokenProvider
-        self.loadUser = { client in try await client.get(userEndpoint) }
+        self.loadUser = { client in
+            let response: UserResponse<User> = try await client.get(userEndpoint)
+            return response.user
+        }
     }
 
     /// Creates a session that verifies credentials with a custom request.
     ///
-    /// Use this when the current-user endpoint wraps its payload — a Laravel API
-    /// resource returning `{"data": {...}}`, for example.
+    /// Use this when the user cannot be read from the endpoint's response as
+    /// it is or from its `data` — when it sits under another key, or takes
+    /// more than one request.
     public init(
         client: LaravelClient,
         credentialStore: any CredentialStore,

@@ -73,4 +73,11 @@ public struct AuthConfiguration: Sendable, Hashable {
         if let identityTokenEndpoint { endpoints.insert(identityTokenEndpoint) }
         return endpoints
     }
+
+    /// The paths that exchange credentials for a token. A `401` from one of
+    /// them rejects what was sent — a wrong password — rather than a stored
+    /// token, so it does not end the session.
+    public var signInEndpoints: Set<String> {
+        [loginEndpoint, registerEndpoint, resolvedIdentityTokenEndpoint]
+    }
 }

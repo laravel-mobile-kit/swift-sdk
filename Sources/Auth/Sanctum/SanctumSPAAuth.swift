@@ -78,9 +78,11 @@ public actor SanctumSPAAuth<User: Decodable & Sendable> {
         try await authenticate(at: configuration.registerEndpoint, fields: fields)
     }
 
-    /// Loads the authenticated user.
+    /// Loads the authenticated user, unwrapped from `data` when the endpoint
+    /// wraps it.
     public func currentUser() async throws -> User {
-        try await client.get(configuration.userEndpoint)
+        let response: UserResponse<User> = try await client.get(configuration.userEndpoint)
+        return response.user
     }
 
     /// Signs out.
@@ -106,12 +108,20 @@ public actor SanctumSPAAuth<User: Decodable & Sendable> {
     }
 
     /// Asks the API to send another email verification link.
-    public func resendEmailVerification() async throws {
+    ///
+    /// - Parameter fields: Sent as the body, as written, for an API that asks
+    ///   which account to verify — `["email": email]`. Laravel's own route
+    ///   needs none: it verifies the signed-in user.
+    public func resendEmailVerification(fields: [String: String] = [:]) async throws {
         guard let endpoint = configuration.emailVerificationEndpoint else {
             throw AuthError.endpointNotConfigured("email verification")
         }
         try await startSession()
-        _ = try await client.raw(.post, endpoint)
+        if fields.isEmpty {
+            _ = try await client.raw(.post, endpoint)
+        } else {
+            _ = try await client.raw(.post, endpoint, body: try encoder.encode(fields))
+        }
     }
 
     // MARK: - Shared flow

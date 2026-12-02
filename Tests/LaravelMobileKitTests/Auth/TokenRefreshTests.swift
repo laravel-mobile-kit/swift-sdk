@@ -234,6 +234,36 @@ struct TokenRefreshTests {
         #expect(await mock.attemptCount == 1)
     }
 
+    @Test("A 401 from a sign-in route is a wrong password, not an expired session")
+    func signInUnauthorizedPassesThrough() async throws {
+        let store = InMemoryCredentialStore(credential: expiredCredential())
+        let mock = MockTransport(statusCodes: [401])
+        let recorder = RefreshRecorder()
+        let coordinator = TokenRefreshCoordinator(credentialStore: store) { credential in
+            await recorder.recordCall()
+            return credential
+        }
+        let decider = AuthRefreshRetryDecider(coordinator: coordinator, signInPaths: ["/api/v1/login"]) { error in
+            await recorder.record(failure: error)
+        }
+        let client = await makeClient(transport: mock, store: store, decider: decider)
+
+        let error = await #expect(throws: LaravelError.self) {
+            let _: EmptyResponse = try await client.post("/api/v1/login", body: ["password": "wrong"])
+        }
+        #expect(error?.isUnauthorized == true)
+        #expect(await recorder.callCount == 0)
+        #expect(await recorder.failures.isEmpty)
+        #expect(await mock.attemptCount == 1)
+    }
+
+    @Test("Sign-in routes are login, registration and the identity-token exchange")
+    func signInEndpoints() {
+        let configuration = AuthConfiguration(loginEndpoint: "/api/v1/login", identityTokenEndpoint: "/api/v1/auth/apple")
+
+        #expect(configuration.signInEndpoints == ["/api/v1/login", "/api/register", "/api/v1/auth/apple"])
+    }
+
     // MARK: - Coordinator directly
 
     @Test("Waiters join the refresh already in flight")

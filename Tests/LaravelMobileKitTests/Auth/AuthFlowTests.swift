@@ -323,6 +323,55 @@ struct AuthManagerTests {
         #expect(await transport.lastRequest?.url?.path == "/api/user")
     }
 
+    @Test(
+        "The current user is unwrapped from an API Resource or a response helper",
+        arguments: [
+            #"{"data":{"id":9,"display_name":"Grace"}}"#,
+            #"{"success":true,"message":"Success","data":{"id":9,"display_name":"Grace"}}"#,
+        ]
+    )
+    func wrappedCurrentUser(body: String) async throws {
+        let auth = AuthManager<Account>(
+            client: makeClient(MockTransport(json: body)),
+            credentialStore: InMemoryCredentialStore()
+        )
+
+        #expect(try await auth.currentUser() == Account(id: 9, displayName: "Grace"))
+    }
+
+    @Test("A user with a data field of its own still decodes from the top level")
+    func userWithDataField() async throws {
+        struct Upload: Codable, Hashable, Sendable {
+            let id: Int
+            let data: String
+        }
+        let auth = AuthManager<Upload>(
+            client: makeClient(MockTransport(json: #"{"id":3,"data":"raw"}"#)),
+            credentialStore: InMemoryCredentialStore()
+        )
+
+        #expect(try await auth.currentUser() == Upload(id: 3, data: "raw"))
+    }
+
+    @Test("Resending verification sends no body, unless the API asks for fields")
+    func resendVerification() async throws {
+        let transport = MockTransport(json: "{}")
+        let auth = AuthManager<Account>(
+            client: makeClient(transport),
+            credentialStore: InMemoryCredentialStore()
+        )
+
+        try await auth.resendEmailVerification()
+        #expect(await transport.lastRequest?.httpBody == nil)
+
+        try await auth.resendEmailVerification(fields: ["email": "ada@example.com"])
+        let request = try #require(await transport.lastRequest)
+        #expect(
+            try JSONSerialization.jsonObject(with: #require(request.httpBody)) as? [String: String]
+                == ["email": "ada@example.com"]
+        )
+    }
+
     @Test("Password reset posts the email")
     func passwordReset() async throws {
         let transport = MockTransport(json: "{}")

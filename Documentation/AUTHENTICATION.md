@@ -109,6 +109,18 @@ await auth.logout()
 Field names are sent exactly as written — `device_name` stays `device_name` —
 because they are the API's contract, not Swift property names.
 
+`currentUser()` takes the user as the endpoint returns it: at the top level, as
+Laravel's default `/api/user` does, or under `data`, where an API Resource or a
+`{"success": …, "message": …, "data": …}` response helper puts it. The session's
+check on launch reads it the same way.
+
+A `401` from the login or registration route means the credentials were wrong.
+It reaches the caller as a `LaravelError` whose `isUnauthorized` is `true`, and
+the session is left alone; only a `401` elsewhere ends it.
+
+An API whose verification route asks which account to verify gets the fields it
+names: `resendEmailVerification(fields: ["email": email])`.
+
 `logout()` tells the server first, but a failure there never blocks the local
 sign-out: an app must be able to sign out on a plane.
 

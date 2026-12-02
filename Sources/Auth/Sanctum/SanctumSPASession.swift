@@ -41,12 +41,17 @@ public final class SanctumSPASession<User: Decodable & Sendable>: ObservableObje
     /// Creates a session that verifies the cookie against `userEndpoint`.
     public init(client: LaravelClient, userEndpoint: String = "/api/user") {
         self.client = client
-        self.loadUser = { client in try await client.get(userEndpoint) }
+        self.loadUser = { client in
+            let response: UserResponse<User> = try await client.get(userEndpoint)
+            return response.user
+        }
     }
 
     /// Creates a session that verifies the cookie with a custom request.
     ///
-    /// Use this when the user endpoint wraps its payload in a `data` envelope.
+    /// Use this when the user cannot be read from the endpoint's response as
+    /// it is or from its `data` — when it sits under another key, or takes
+    /// more than one request.
     public init(
         client: LaravelClient,
         loadUser: @escaping @Sendable (LaravelClient) async throws -> User

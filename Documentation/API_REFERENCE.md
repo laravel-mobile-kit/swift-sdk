@@ -139,9 +139,9 @@ Sanctum SPA types. Both publish the same `AuthState`.
 | --- | --- |
 | `@MainActor final class AuthStack<User>` | The pieces below, wired: `init(client:credentialStore:configuration:refresh:transport:mapper:expiryLeeway:)`, `start()`, `install()`, `login(…)`, `register(fields:)`, `logout()`, `session`, `manager`, `refreshCoordinator` |
 | `enum TokenRefreshStrategy` | `.none`, `.endpoint(field:client:)`, `.custom(_)` |
-| `actor AuthManager<User>` | `login(email:password:deviceName:extraFields:)`, `login(fields:)`, `login(identityToken:nonce:provider:extraFields:fieldNames:)`, `register(fields:)`, `logout()`, `currentUser()`, `requestPasswordReset(email:)`, `resendEmailVerification()` |
+| `actor AuthManager<User>` | `login(email:password:deviceName:extraFields:)`, `login(fields:)`, `login(identityToken:nonce:provider:extraFields:fieldNames:)`, `register(fields:)`, `logout()`, `currentUser()`, `requestPasswordReset(email:)`, `resendEmailVerification(fields:)` |
 | `struct AuthResult<User>` | The credential and, when the response carried one, the user |
-| `struct AuthConfiguration` | Every endpoint path, including `identityTokenEndpoint`. `.laravel`, `allEndpoints`, `resolvedIdentityTokenEndpoint` |
+| `struct AuthConfiguration` | Every endpoint path, including `identityTokenEndpoint`. `.laravel`, `allEndpoints`, `signInEndpoints`, `resolvedIdentityTokenEndpoint` |
 | `struct SignInWithAppleNonce` | `raw` for your server, `hashed` for Apple's request |
 | `struct IdentityTokenFieldNames` | `.default` (`identity_token`), `.oidc` (`id_token`) |
 | `struct AuthResponseMapper<User>` | `makeCredential`, `makeUser`; `.laravel` reads the common shapes |
@@ -156,14 +156,14 @@ Sanctum SPA types. Both publish the same `AuthState`.
 | `struct AuthMiddleware` | `.auth(_:transport:)` |
 | `enum AuthTransport` | `.bearer`, `.scheme(String)`, `.cookie`, `.custom(_)` |
 | `actor TokenRefreshCoordinator` | `refreshIfNeeded(rejecting:)`, `invalidate()`, `isRefreshing` — single-flight refresh |
-| `struct AuthRefreshRetryDecider` | `init(coordinator:maxAttempts:transport:onAuthFailure:)` |
+| `struct AuthRefreshRetryDecider` | `init(coordinator:maxAttempts:transport:signInPaths:onAuthFailure:)` |
 
 ### Cookie sessions (Sanctum SPA)
 
 | Type | Purpose |
 | --- | --- |
 | `LaravelClient.sanctumSPA(baseURL:cookieStorage:timeoutInterval:retryPolicy:additionalHeaders:)` | A client wired for a cookie session: the jar, the stateful-domain `Referer`, and the CSRF middleware |
-| `actor SanctumSPAAuth<User>` | `startSession()`, `login(email:password:extraFields:)`, `login(fields:)`, `register(fields:)`, `currentUser()`, `logout()`, `requestPasswordReset(email:)`, `resendEmailVerification()` |
+| `actor SanctumSPAAuth<User>` | `startSession()`, `login(email:password:extraFields:)`, `login(fields:)`, `register(fields:)`, `currentUser()`, `logout()`, `requestPasswordReset(email:)`, `resendEmailVerification(fields:)` |
 | `struct SanctumSPAConfiguration` | Endpoint paths. `.breeze` matches Laravel's API starter kit |
 | `@MainActor final class SanctumSPASession<User>` | `state`, `user`, `lastError`, `restore()`, `adopt(user:)`, `reloadUser()`, `signedOut()`, `endSession(reason:)` |
 | `struct SanctumCSRFMiddleware` | `.sanctumCSRF(baseURL:cookieStorage:)`, with configurable cookie and header names |

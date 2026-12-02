@@ -126,6 +126,7 @@ public final class AuthStack<User: Decodable & Sendable> {
                 throw AuthError.refreshNotSupported
             },
             transport: transport,
+            signInPaths: configuration.signInEndpoints,
             onAuthFailure: session.authFailureHandler()
         )
         self.manager = AuthManager<User>(

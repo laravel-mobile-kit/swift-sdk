@@ -38,6 +38,8 @@ script relies on.
 | --- | --- |
 | Standard JSON responses | Supported |
 | API Resources (`data` envelopes) | Supported through your `Codable` models |
+| Response helpers (`{success, message, data}`) | Supported: the user is read from `data`; generated clients unwrap it |
+| A `401` for a wrong password | Supported: it reaches the caller as a `LaravelError`, and the session is left alone |
 | Validation errors (`message` + `errors`) | Supported as `LaravelValidationError` |
 | `paginate()` | Supported |
 | `simplePaginate()` | Supported |
