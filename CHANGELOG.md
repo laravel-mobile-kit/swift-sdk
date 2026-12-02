@@ -1,11 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 Client generation moves to Apple's swift-openapi-generator, and from any
-OpenAPI 3.0 or 3.1 document. The PHP generator is removed.
+OpenAPI 3.0 or 3.1 document. The PHP generator is removed. The auth stack can
+keep a generated user type.
 
 ### Added
+
+- **`AuthStack(…, loadUser:)`.** A loader that reads the signed-in user,
+  replacing the decoding of `userEndpoint` to restore and reload the session and
+  the user in sign-in responses. With it, the session's user can be a type
+  `swift-openapi-generator` wrote, read through the generated client.
+  `AuthManager` takes the same parameter. See
+  [Generating a client](Documentation/CODE_GENERATION.md#authentication-routes).
+- **`WrappedError`.** An error that stands for another; the generated client's
+  `ClientError` conforms. `AuthSession` judges a failed user load by the error
+  inside, so a rejected token signs out through the generated client too.
 
 - **`LaravelMobileKitOpenAPI`.** `LaravelClientTransport` sends a client
   `swift-openapi-generator` wrote through a `LaravelClient`: the token `AuthStack`
@@ -16,6 +27,23 @@ OpenAPI 3.0 or 3.1 document. The PHP generator is removed.
   microsecond timestamps, which the generator's default rejects.
   `ClientError.laravelError` unwraps a transport failure. A separate product,
   not in the umbrella. See [Generating a client](Documentation/CODE_GENERATION.md).
+
+### Fixed
+
+- **Restoring a revoked token without a refresh strategy settled on
+  `.unverified`**, the state for a network failure, after the credential had
+  already been discarded. It now settles on `.unauthenticated`.
+- **`LaravelMobileKitCore.version`** reported `0.1.0`; it is the release's
+  version again.
+- **CI** ran the pinned generator, which needs Swift 6.2, on the runner's
+  default Swift 6.1. It now selects the newest Xcode on the image.
+
+### Documentation
+
+- **A `401` through the generated client.** With an `AuthStack`, a token that
+  cannot be renewed makes the call throw `ClientError` with
+  `AuthError.sessionExpired` underneath; it does not arrive as `.unauthorized`,
+  as [Generating a client](Documentation/CODE_GENERATION.md) said it would.
 
 ### Removed
 
