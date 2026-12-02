@@ -4,6 +4,7 @@ import Testing
 import LaravelMobileKitAuth
 import LaravelMobileKitCore
 import LaravelMobileKitLaravel
+import LaravelMobileKitOpenAPI
 import LaravelMobileKitUploads
 
 @Suite("Module visibility")
@@ -14,5 +15,6 @@ struct ModuleVisibilityTests {
         #expect(LaravelMobileKitLaravel.version == LaravelMobileKit.version)
         #expect(LaravelMobileKitAuth.version == LaravelMobileKit.version)
         #expect(LaravelMobileKitUploads.version == LaravelMobileKit.version)
+        #expect(LaravelMobileKitOpenAPI.version == LaravelMobileKit.version)
     }
 }

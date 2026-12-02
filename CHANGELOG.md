@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+Client generation moves to Apple's swift-openapi-generator, and from any
+OpenAPI 3.0 or 3.1 document. The PHP generator is removed.
+
+### Added
+
+- **`LaravelMobileKitOpenAPI`.** `LaravelClientTransport` sends a client
+  `swift-openapi-generator` wrote through a `LaravelClient`: the token `AuthStack`
+  keeps, refresh and one retry on `401`, the retry policy, middleware, and the
+  idempotency key apply to generated calls. Every status reaches the generated
+  client, so documented errors arrive as typed cases, including a `422` the
+  validation middleware claimed. `Configuration.laravel` decodes Laravel's
+  microsecond timestamps, which the generator's default rejects.
+  `ClientError.laravelError` unwraps a transport failure. A separate product,
+  not in the umbrella. See [Generating a client](Documentation/CODE_GENERATION.md).
+
+### Removed
+
+- **`php artisan mobile:generate`** and the Composer package in
+  `LaravelPackage/`. The document comes from Scramble's own
+  `php artisan scramble:export`, or any other source; nothing from the kit is
+  installed on the server. Generated code changes shape: operations return an
+  `Output` enum per documented response rather than the model, paginators are
+  their own types rather than `Page`, and a response wrapped in `data` keeps
+  the wrapper. Regenerate, and update call sites — see
+  [Generating a client](Documentation/CODE_GENERATION.md).
+
 ## 0.3.0
 
 Token authentication in one value, queries that repeat a name, and a generator

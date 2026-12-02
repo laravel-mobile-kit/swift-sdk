@@ -38,7 +38,7 @@ script relies on.
 | --- | --- |
 | Standard JSON responses | Supported |
 | API Resources (`data` envelopes) | Supported through your `Codable` models |
-| Response helpers (`{success, message, data}`) | Supported: the user is read from `data`; generated clients unwrap it |
+| Response helpers (`{success, message, data}`) | Supported: the user is read from `data` |
 | A `401` for a wrong password | Supported: it reaches the caller as a `LaravelError`, and the session is left alone |
 | Validation errors (`message` + `errors`) | Supported as `LaravelValidationError` |
 | `paginate()` | Supported |
@@ -79,7 +79,6 @@ Encoding always uses the ISO8601 form Laravel expects.
 ## What is not covered
 
 - Background uploads and downloads (`URLSessionConfiguration.background`).
-- OpenAPI-generated models.
 - Any transport other than HTTP/JSON — no WebSockets, no GraphQL.
 
 These are deliberate omissions for this release, not gaps to work around.

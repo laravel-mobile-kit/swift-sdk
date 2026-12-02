@@ -1,0 +1,37 @@
+# swift-openapi-generator's configuration for the fixture's client.
+# TestApp/scripts/generate-client.sh runs it; the output is Generated/.
+generate:
+  - types
+  - client
+namingStrategy: idiomatic
+# The operations an app calls. Left out: sign-in, registration, refresh and
+# logout, which AuthStack runs and which would store no token if called here;
+# the /v1 copies; the diagnostics routes; and the storage endpoint a presigned
+# upload is sent to directly.
+filter:
+  operations:
+    - auth.user
+    - event.index_14
+    - event.resource_15
+    - event.simple_16
+    - event.cursor_17
+    - event.show_18
+    - event.store_19
+    - event.destroy_20
+    - upload.avatar_21
+    - upload.authorizeUpload_22
+    - upload.complete_23
+# Scramble numbers an action that two routes share; these keep the Swift names
+# free of the numbers.
+nameOverrides:
+  auth.user: currentUser
+  event.index_14: listEvents
+  event.resource_15: listEventResources
+  event.simple_16: listEventsSimple
+  event.cursor_17: listEventsCursor
+  event.show_18: showEvent
+  event.store_19: storeEvent
+  event.destroy_20: destroyEvent
+  upload.avatar_21: uploadAvatar
+  upload.authorizeUpload_22: authorizeUpload
+  upload.complete_23: completeUpload

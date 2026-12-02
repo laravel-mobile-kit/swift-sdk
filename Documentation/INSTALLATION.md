@@ -23,8 +23,8 @@ add the `LaravelMobileKit` product to your app target.
 
 ## Choosing modules
 
-`LaravelMobileKit` re-exports everything. An app that wants a smaller dependency
-surface depends on the capabilities it actually uses:
+`LaravelMobileKit` re-exports the four capability modules. An app that wants a
+smaller dependency surface depends on the capabilities it actually uses:
 
 | Product | Depends on | Use it for |
 | --- | --- | --- |
@@ -32,7 +32,11 @@ surface depends on the capabilities it actually uses:
 | `LaravelMobileKitLaravel` | Core | Validation errors, pagination, versioning |
 | `LaravelMobileKitAuth` | Core | Keychain storage, tokens, sessions, refresh, Sanctum SPA cookie sessions |
 | `LaravelMobileKitUploads` | Core | Multipart and direct uploads |
-| `LaravelMobileKit` | all of the above | Everything, one import |
+| `LaravelMobileKit` | the four above | Everything, one import |
+| `LaravelMobileKitOpenAPI` | Core, Laravel, `swift-openapi-runtime` | Running a client `swift-openapi-generator` wrote — see [Generating a client](CODE_GENERATION.md) |
+
+`LaravelMobileKitOpenAPI` is the one module the umbrella leaves out, so an app
+that does not generate a client never resolves the OpenAPI runtime.
 
 ```swift
 // Everything:

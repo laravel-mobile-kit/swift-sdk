@@ -2187,7 +2187,7 @@
         "/avatar": {
             "post": {
                 "operationId": "upload.avatar_21",
-                "description": "The `@response` tag is for Scramble, which reads the `(object)` cast\nbelow as a string; without it the generated client expects one.",
+                "description": "The tags on the `return` are for Scramble, which reads the `(object)`\ncast as a string, and which documents a 200 for a body given by hand.",
                 "summary": "Ordinary multipart/form-data upload",
                 "tags": [
                     "Upload"
@@ -2221,7 +2221,7 @@
                     }
                 },
                 "responses": {
-                    "200": {
+                    "201": {
                         "description": "",
                         "content": {
                             "application/json": {
@@ -2463,7 +2463,7 @@
         "/v1/avatar": {
             "post": {
                 "operationId": "upload.avatar_37",
-                "description": "The `@response` tag is for Scramble, which reads the `(object)` cast\nbelow as a string; without it the generated client expects one.",
+                "description": "The tags on the `return` are for Scramble, which reads the `(object)`\ncast as a string, and which documents a 200 for a body given by hand.",
                 "summary": "Ordinary multipart/form-data upload",
                 "tags": [
                     "Upload"
@@ -2497,7 +2497,7 @@
                     }
                 },
                 "responses": {
-                    "200": {
+                    "201": {
                         "description": "",
                         "content": {
                             "application/json": {

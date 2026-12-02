@@ -1,7 +1,9 @@
 import Foundation
+import OpenAPIRuntime
 import Testing
 
 import LaravelMobileKit
+import LaravelMobileKitOpenAPI
 
 /// Answers every request with one canned response, and keeps what it was sent.
 private actor RecordingTransport: HTTPTransport {
@@ -18,7 +20,12 @@ private actor RecordingTransport: HTTPTransport {
         requests.append(request)
         return (
             Data(body.utf8),
-            HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
+            HTTPURLResponse(
+                url: request.url!,
+                statusCode: status,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"]
+            )!
         )
     }
 
@@ -35,60 +42,96 @@ private func jsonBody(_ request: URLRequest?) -> [String: Any] {
 /// makes of the answer. Payloads are copied from the fixture's real responses.
 @Suite("Generated client")
 struct GeneratedClientTests {
-    private func api(_ transport: RecordingTransport) -> API {
-        API(client: LaravelClient(
+    private func api(_ transport: RecordingTransport, validationErrors: Bool = false) async throws -> Client {
+        let client = LaravelClient(
             configuration: LaravelClientConfiguration(
                 baseURL: URL(string: "https://api.example.com")!,
                 retryPolicy: .none
             ),
             transport: transport
-        ))
+        )
+        if validationErrors {
+            await client.use(.validationErrors)
+        }
+        return Client(
+            serverURL: try Servers.Server1.url(),
+            configuration: .laravel,
+            transport: LaravelClientTransport(client)
+        )
     }
 
-    @Test("A paginated endpoint returns a Page of the generated model")
+    @Test("A paginated endpoint decodes, Laravel's timestamps included")
     func paginated() async throws {
         let transport = RecordingTransport(body: #"""
         {"current_page":1,"data":[{"id":1,"title":"Launch","description":null,"starts_at":"2026-01-15T10:30:00.000000Z","is_published":true,"created_at":"2026-01-01T00:00:00.000000Z","updated_at":null}],"first_page_url":"https://api.example.com/api/events?page=1","from":1,"last_page":3,"last_page_url":"https://api.example.com/api/events?page=3","links":[],"next_page_url":"https://api.example.com/api/events?page=2","path":"https://api.example.com/api/events","per_page":1,"prev_page_url":null,"to":1,"total":3}
         """#)
 
-        let page = try await api(transport).event.index(query: ["per_page": "1"])
+        let page = try await api(transport).listEvents().ok.body.json
 
-        #expect(page.items.map(\.title) == ["Launch"])
-        #expect(page.items.first?.startsAt != nil)
-        #expect(page.items.first?.isPublished == true)
-        #expect(page.hasNextPage)
-        #expect(await transport.last?.url?.absoluteString == "https://api.example.com/api/events?per_page=1")
+        #expect(page.data.map(\.title) == ["Launch"])
+        #expect(page.data.first?.startsAt == Date(timeIntervalSince1970: 1_768_473_000))
+        #expect(page.data.first?.isPublished == true)
+        #expect(page.total == 3)
+        #expect(page.nextPageUrl != nil)
+        // The host comes from the LaravelClient, the /api prefix from the document.
+        #expect(await transport.last?.url?.absoluteString == "https://api.example.com/api/events")
     }
 
-    @Test("A single resource arrives unwrapped from data")
-    func unwrapped() async throws {
+    @Test("A path parameter is filled in")
+    func pathParameter() async throws {
         let transport = RecordingTransport(body: #"""
         {"data":{"id":7,"title":"Launch","description":"Doors at six","starts_at":null,"is_published":false,"created_at":null}}
         """#)
 
-        let event = try await api(transport).event.show(event: 7)
+        let event = try await api(transport).showEvent(path: .init(event: 7)).ok.body.json.data
 
         #expect(event.id == 7)
         #expect(event.description == "Doors at six")
         #expect(await transport.last?.url?.path == "/api/events/7")
     }
 
-    @Test("A body is sent under the API's own field names")
-    func bodyKeys() async throws {
+    @Test("A body is sent under the API's own field names, dates as Laravel writes them")
+    func body() async throws {
         let transport = RecordingTransport(status: 201, body: #"""
         {"data":{"id":8,"title":"Launch","description":null,"starts_at":"2026-01-15T10:30:00.000000Z","is_published":false,"created_at":null}}
         """#)
         let startsAt = Date(timeIntervalSince1970: 1_768_473_000)
 
-        let created = try await api(transport).event.store(title: "Launch", startsAt: startsAt)
+        let created = try await api(transport)
+            .storeEvent(body: .json(.init(title: "Launch", startsAt: startsAt)))
+            .created.body.json.data
 
         #expect(created.id == 8)
-        let body = jsonBody(await transport.last)
+        let request = await transport.last
+        let body = jsonBody(request)
         #expect(body["title"] as? String == "Launch")
         #expect(body["starts_at"] as? String == LaravelDateFormat.string(from: startsAt))
         // An omitted optional is left out, not sent as null.
         #expect(body.keys.sorted() == ["starts_at", "title"])
-        #expect(await transport.last?.httpMethod == "POST")
+        #expect(request?.httpMethod == "POST")
+        #expect(request?.value(forHTTPHeaderField: "Content-Type") == "application/json; charset=utf-8")
+    }
+
+    @Test("A documented 422 arrives as its typed case, even with .validationErrors registered")
+    func validation() async throws {
+        let transport = RecordingTransport(status: 422, body: #"""
+        {"message":"The title field must be at least 3 characters.","errors":{"title":["The title field must be at least 3 characters."]}}
+        """#)
+
+        let output = try await api(transport, validationErrors: true)
+            .storeEvent(body: .json(.init(title: "x", startsAt: Date())))
+
+        let payload = try output.unprocessableContent.body.json
+        #expect(payload.errors.additionalProperties["title"] == ["The title field must be at least 3 characters."])
+    }
+
+    @Test("A documented 404 arrives as its typed case")
+    func notFound() async throws {
+        let transport = RecordingTransport(status: 404, body: #"{"message":"No query results for model [App\\Models\\Event] 99"}"#)
+
+        let output = try await api(transport).showEvent(path: .init(event: 99))
+
+        #expect(try output.notFound.body.json.message.hasPrefix("No query results"))
     }
 
     @Test("A key Swift cannot spell still decodes")
@@ -97,54 +140,62 @@ struct GeneratedClientTests {
         {"url":"https://storage.example.com/x","method":"PUT","headers":{"Content-Type":"image/png"},"key":"direct/x/a.png","bucket":"local","uuid":"x"}
         """#)
 
-        let authorization = try await api(transport).upload.authorizeUpload(
-            filename: "a.png",
-            contentType: "image/png"
-        )
+        let authorization = try await api(transport)
+            .authorizeUpload(body: .json(.init(filename: "a.png", contentType: "image/png")))
+            .ok.body.json
 
         #expect(authorization.headers.contentType == "image/png")
+        #expect(authorization.method == .put)
         #expect(jsonBody(await transport.last)["content_type"] as? String == "image/png")
     }
 
-    @Test("A multipart endpoint sends the file under the field it validates")
+    @Test("A multipart endpoint sends each part under the field it validates")
     func multipart() async throws {
         let transport = RecordingTransport(status: 201, body: #"""
         {"path":"avatars/a.png","original_name":"a.png","mime":"image/png","size":4,"caption":"Hi","fields":{"caption":"Hi"}}
         """#)
 
-        let stored = try await api(transport).upload.avatar(
-            file: UploadFile(data: Data("PNG!".utf8), fileName: "a.png"),
-            caption: "Hi"
-        )
+        let stored = try await api(transport).uploadAvatar(body: .multipartForm([
+            .file(.init(payload: .init(body: HTTPBody(Data("\u{89}PNG".utf8))), filename: "a.png")),
+            .caption(.init(payload: .init(body: HTTPBody("Hi")))),
+        ])).created.body.json
 
-        #expect(stored.fields == ["caption": "Hi"])
+        #expect(stored.originalName == "a.png")
+        #expect(stored.fields.additionalProperties == ["caption": "Hi"])
 
         let request = try #require(await transport.last)
-        let body = String(decoding: try #require(request.httpBody), as: UTF8.self)
-        #expect(request.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data") == true)
-        #expect(body.contains(#"name="file"; filename="a.png""#))
-        #expect(body.contains(#"name="caption""#))
+        let contentType = try #require(request.value(forHTTPHeaderField: "Content-Type"))
+        #expect(contentType.hasPrefix("multipart/form-data; boundary="))
+        let sent = String(decoding: try #require(request.httpBody), as: UTF8.self)
+        #expect(sent.contains(#"form-data; filename="a.png"; name="file""#))
+        #expect(sent.contains(#"name="caption""#))
     }
 
-    @Test("A 422 arrives as a validation error naming the field")
-    func validation() async throws {
-        let transport = RecordingTransport(status: 422, body: #"""
-        {"message":"The title field is required.","errors":{"title":["The title field is required."]}}
-        """#)
-        let api = api(transport)
-        await api.client.use(.validationErrors)
+    @Test("A failure without a response surfaces as the kit's error")
+    func networkFailure() async throws {
+        let client = LaravelClient(
+            configuration: LaravelClientConfiguration(
+                baseURL: URL(string: "https://api.example.com")!,
+                retryPolicy: .none
+            ),
+            transport: FailingTransport()
+        )
+        let api = Client(
+            serverURL: try Servers.Server1.url(),
+            configuration: .laravel,
+            transport: LaravelClientTransport(client)
+        )
 
-        do {
-            _ = try await api.event.store(title: "", startsAt: Date())
-            Issue.record("The request should have failed validation")
-        } catch let error as LaravelValidationError {
-            #expect(error.firstError(for: "title") == "The title field is required.")
+        await #expect {
+            _ = try await api.listEvents()
+        } throws: { error in
+            (error as? ClientError)?.laravelError?.isTimeout == true
         }
     }
+}
 
-    @Test("A path value cannot change the path")
-    func pathEncoding() {
-        #expect(API.pathComponent("a/b?c#d e") == "a%2Fb%3Fc%23d%20e")
-        #expect(API.pathComponent(42) == "42")
+private struct FailingTransport: HTTPTransport {
+    func execute(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        throw LaravelError.timeout
     }
 }

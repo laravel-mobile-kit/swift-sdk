@@ -194,9 +194,26 @@ func upload<T: Decodable>(_ form: MultipartFormData, to path: String, method: HT
 nonisolated func directUploader(storageTransport: any HTTPTransport) -> DirectUploader
 ```
 
+## LaravelMobileKitOpenAPI
+
+Runs a client written by `swift-openapi-generator` through a `LaravelClient`.
+Not re-exported by the umbrella. See [Generating a client](CODE_GENERATION.md).
+
+| Type | Purpose |
+| --- | --- |
+| `struct LaravelClientTransport` | A `ClientTransport` sending through `client`. The client's `baseURL` decides the host; the generated server URL contributes its path. Every status is returned as a response; failures without one throw `LaravelError` |
+| `struct LaravelClientTransport.UnsupportedMethodError` | `method`, `operationID`: an operation uses `HEAD`, `OPTIONS` or `TRACE` |
+| `struct LaravelDateTranscoder` | A `DateTranscoder` reading and writing Laravel's date formats; `.laravel` |
+
+```swift
+LaravelClientTransport(_ client: LaravelClient)
+static var Configuration.laravel: Configuration     // Configuration(dateTranscoder: .laravel)
+var ClientError.laravelError: LaravelError?        // the transport's failure, unwrapped
+```
+
 ## LaravelMobileKit
 
-Re-exports all four modules, and adds the one initialiser that needs two of them
+Re-exports the four capability modules, and adds the one initialiser that needs two of them
 at once:
 
 ```swift

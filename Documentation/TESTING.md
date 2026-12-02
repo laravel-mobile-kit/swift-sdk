@@ -7,7 +7,7 @@
 | `LaravelMobileKitTests` | Request construction, serialization, error mapping, retries, cancellation, auth state, refresh coordination, middleware — against a mocked transport | Nothing |
 | `LaravelMobileKitIntegrationTests` | The same contracts against a real Laravel application | `LARAVEL_TEST_URL` |
 | `Laravel starter kit (Breeze API)` | The kit against scaffolding Laravel generated, not ours | `LARAVEL_BREEZE_URL` |
-| `LaravelMobileKitGeneratedClientTests` | The client `php artisan mobile:generate` writes for the fixture: what it sends, and that its types decode what the fixture really returns | Nothing; the live half needs `LARAVEL_TEST_URL` |
+| `LaravelMobileKitGeneratedClientTests` | The client `swift-openapi-generator` writes from the fixture's OpenAPI document, run through `LaravelClientTransport`: what it sends, and that its types decode what the fixture really returns | Nothing; the live half needs `LARAVEL_TEST_URL` |
 
 ```sh
 swift test                                            # unit suite only
@@ -21,13 +21,15 @@ LARAVEL_BREEZE_URL=http://127.0.0.1:8200 swift test   # + the starter-kit suite
 Each suite skips itself when its variable is unset, so `swift test` stays useful
 on a machine with no fixture running.
 
-The generator itself is PHP, tested on its own:
+The fixture's client is generated, not written. Its OpenAPI document and the
+generator's configuration sit in `Tests/LaravelMobileKitGeneratedClientTests`;
+the generator is the version pinned in `Tools/Package.swift`:
 
 ```sh
-(cd LaravelPackage && composer install && vendor/bin/phpunit)
-
-TestApp/scripts/generate-client.sh           # regenerate the fixture's client from a built fixture
-TestApp/scripts/generate-client.sh --check   # fail if the checked-in client is out of date
+TestApp/scripts/generate-client.sh                    # re-export the document from a built fixture, rewrite the client
+TestApp/scripts/generate-client.sh --check            # fail if either is out of date
+TestApp/scripts/generate-client.sh --offline          # rewrite the client from the recorded document
+TestApp/scripts/generate-client.sh --offline --check  # fail if the client does not match it; no PHP needed
 ```
 
 ## The fixtures

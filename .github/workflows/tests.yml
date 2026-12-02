@@ -19,6 +19,12 @@ jobs:
         # Without LARAVEL_TEST_URL the integration suites skip themselves.
         run: swift test
 
+      - name: Check the generated Swift client matches the recorded document
+        # swift-openapi-generator, at the version Tools/ pins, rewrites the
+        # fixture's client from the checked-in OpenAPI document; any difference
+        # from the checked-in client fails.
+        run: TestApp/scripts/generate-client.sh --offline --check
+
   integration:
     name: Integration tests against Laravel ${{ matrix.laravel }}
     runs-on: macos-15
@@ -47,9 +53,10 @@ jobs:
       - name: Build the Laravel fixture
         run: TestApp/scripts/build-app.sh
 
-      - name: Check the generated Swift client is current
-        # Scramble describes this release's fixture and the generator rewrites
-        # the client from it; any difference from the checked-in client fails.
+      - name: Check the recorded OpenAPI document and client are current
+        # Scramble describes this release's fixture and swift-openapi-generator
+        # writes the client from it; any difference from the checked-in
+        # document or client fails.
         run: TestApp/scripts/generate-client.sh --check
 
       - name: Serve the fixture
@@ -82,27 +89,6 @@ jobs:
           LARAVEL_TEST_URL: http://127.0.0.1:8000
           LARAVEL_BREEZE_URL: http://127.0.0.1:8200
         run: swift test
-
-  generator:
-    name: Swift client generator
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: LaravelPackage
-    steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.3'
-          tools: composer
-
-      - name: Install dependencies
-        run: composer install --no-interaction --prefer-dist
-
-      - name: Run the generator's tests
-        # Includes the check that the fixture's checked-in client is exactly
-        # what the generator writes from the recorded document.
-        run: vendor/bin/phpunit
 
   sample:
     name: Quick-start sample builds

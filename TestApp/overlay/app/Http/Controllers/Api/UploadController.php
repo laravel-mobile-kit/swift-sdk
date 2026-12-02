@@ -21,10 +21,8 @@ class UploadController extends Controller
     /**
      * Ordinary multipart/form-data upload.
      *
-     * The `@response` tag is for Scramble, which reads the `(object)` cast
-     * below as a string; without it the generated client expects one.
-     *
-     * @response array{path: string, original_name: string, mime: string, size: int, caption: string|null, fields: array<string, string>}
+     * The tags on the `return` are for Scramble, which reads the `(object)`
+     * cast as a string, and which documents a 200 for a body given by hand.
      */
     public function avatar(Request $request): JsonResponse
     {
@@ -36,6 +34,10 @@ class UploadController extends Controller
         $file = $data['file'];
         $path = $file->store('avatars', 'local');
 
+        /**
+         * @status 201
+         * @body array{path: string, original_name: string, mime: string, size: int, caption: string|null, fields: array<string, string>}
+         */
         return response()->json([
             'path' => $path,
             'original_name' => $file->getClientOriginalName(),
