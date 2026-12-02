@@ -101,6 +101,30 @@ struct AuthSessionTests {
         #expect(try await store.retrieve() == nil)
     }
 
+    @Test("A wrapped failure is judged by the error inside it")
+    func restoreThroughAWrapper() async throws {
+        struct Wrapper: WrappedError {
+            let underlyingError: any Error
+        }
+        let rejected = InMemoryCredentialStore(credential: validCredential())
+        let offline = InMemoryCredentialStore(credential: validCredential())
+        let transport = MockTransport(json: userJSON)
+        let signedOut = AuthSession<AppUser>(client: makeClient(transport), credentialStore: rejected) { _ in
+            throw Wrapper(underlyingError: AuthError.sessionExpired)
+        }
+        let unverified = AuthSession<AppUser>(client: makeClient(transport), credentialStore: offline) { _ in
+            throw Wrapper(underlyingError: LaravelError.timeout)
+        }
+
+        await signedOut.restore()
+        await unverified.restore()
+
+        #expect(signedOut.state == .unauthenticated)
+        #expect(try await rejected.retrieve() == nil)
+        #expect(unverified.state == .unverified)
+        #expect(try await offline.retrieve() != nil)
+    }
+
     @Test("A network failure leaves the credential in place")
     func restoreWhileOffline() async throws {
         let transport = MockTransport.alwaysFailing(

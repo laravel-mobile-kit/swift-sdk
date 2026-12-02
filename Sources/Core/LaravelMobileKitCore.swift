@@ -6,5 +6,5 @@
 /// any REST API.
 public enum LaravelMobileKitCore {
     /// Semantic version of the Core module.
-    public static let version = "0.1.0"
+    public static let version = "0.4.0"
 }

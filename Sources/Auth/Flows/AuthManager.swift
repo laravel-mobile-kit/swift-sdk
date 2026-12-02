@@ -43,6 +43,7 @@ public actor AuthManager<User: Decodable & Sendable> {
     private let refreshCoordinator: TokenRefreshCoordinator?
     private let mapper: AuthResponseMapper<User>
     private let decoder: JSONDecoder
+    private let loadUser: (@Sendable (LaravelClient) async throws -> User)?
     private let encoder = JSONEncoder()
 
     /// - Parameters:
@@ -55,6 +56,9 @@ public actor AuthManager<User: Decodable & Sendable> {
     ///     cannot re-store a credential the user just discarded.
     ///   - mapper: Reads the credential and user out of the response.
     ///   - decoder: Decodes the user model.
+    ///   - loadUser: Reads the signed-in user, in place of decoding it from
+    ///     `userEndpoint` and from sign-in responses. See
+    ///     ``AuthStack/init(client:credentialStore:configuration:refresh:transport:mapper:expiryLeeway:loadUser:)``.
     public init(
         client: LaravelClient,
         configuration: AuthConfiguration = .laravel,
@@ -62,7 +66,8 @@ public actor AuthManager<User: Decodable & Sendable> {
         session: AuthSession<User>? = nil,
         refreshCoordinator: TokenRefreshCoordinator? = nil,
         mapper: AuthResponseMapper<User> = .laravel,
-        decoder: JSONDecoder = LaravelJSONDecoder.makeDefault()
+        decoder: JSONDecoder = LaravelJSONDecoder.makeDefault(),
+        loadUser: (@Sendable (LaravelClient) async throws -> User)? = nil
     ) {
         self.client = client
         self.configuration = configuration
@@ -71,6 +76,7 @@ public actor AuthManager<User: Decodable & Sendable> {
         self.refreshCoordinator = refreshCoordinator
         self.mapper = mapper
         self.decoder = decoder
+        self.loadUser = loadUser
     }
 
     // MARK: - Flows
@@ -180,8 +186,11 @@ public actor AuthManager<User: Decodable & Sendable> {
     }
 
     /// Loads the authenticated user, unwrapped from `data` when the endpoint
-    /// wraps it.
+    /// wraps it — or with the `loadUser` the manager was given.
     public func currentUser() async throws -> User {
+        if let loadUser {
+            return try await loadUser(client)
+        }
         let response: UserResponse<User> = try await client.get(configuration.userEndpoint)
         return response.user
     }
@@ -222,7 +231,10 @@ public actor AuthManager<User: Decodable & Sendable> {
         let credential = try mapper.makeCredential(response.rawData)
         try await credentialStore.store(credential)
 
-        let user = try? mapper.makeUser(response.rawData, decoder)
+        // With a loader, the response's copy of the user is not decoded: the
+        // loader is the one way the app reads a user, and a type made for it —
+        // a generated one — would decode here with its fields missing.
+        let user = loadUser == nil ? try? mapper.makeUser(response.rawData, decoder) : nil
         guard let session else {
             return AuthResult(credential: credential, user: user)
         }

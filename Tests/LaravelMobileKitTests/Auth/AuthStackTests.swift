@@ -209,6 +209,41 @@ struct AuthStackTests {
         #expect(auth.session.lastError != nil)
     }
 
+    @Test("Without a refresh strategy, start() with a revoked token settles on signed out")
+    func startWithARevokedToken() async throws {
+        let api = FakeTokenAPI()
+        let store = InMemoryCredentialStore(credential: AuthCredential(accessToken: "revoked"))
+        let auth = makeStack(api: api, store: store, refreshes: false)
+
+        await auth.start()
+
+        // The 401 handling throws `sessionExpired` once it has ended the
+        // session; restoring must not read that as a network failure.
+        #expect(auth.session.state == .unauthenticated)
+        #expect(try await store.retrieve() == nil)
+    }
+
+    @Test("A user loader reads the user everywhere the stack needs one")
+    func userLoader() async throws {
+        let api = FakeTokenAPI()
+        let client = LaravelClient(configuration: .withoutRetries(baseURL), transport: api)
+        let auth = AuthStack<Account>(client: client, credentialStore: InMemoryCredentialStore()) { client in
+            let account: Account = try await client.get("/api/user")
+            return Account(id: account.id, displayName: "Loaded \(account.displayName)")
+        }
+        let loaded = Account(id: 1, displayName: "Loaded Ada")
+
+        let result = try await auth.login(email: "ada@example.com", password: "secret")
+        let reloaded = try await auth.manager.currentUser()
+        await auth.start()
+
+        // The login response carries a user too; with a loader it is not read.
+        #expect(result.user == loaded)
+        #expect(reloaded == loaded)
+        #expect(auth.session.state == .authenticated(loaded))
+        #expect(await api.count("GET", "/api/user") == 3)
+    }
+
     @Test("Installing more than once, even concurrently, leaves a working pipeline")
     func installIsIdempotent() async throws {
         let api = FakeTokenAPI()

@@ -102,7 +102,7 @@ case .created(let response):
 case .unprocessableContent(let response):
     let errors = try response.body.json.errors.additionalProperties   // ["title": ["…"]]
 case .unauthorized:
-    // The session is over; AuthStack has already signed out.
+    // Only on a client without AuthStack — see "Statuses" below.
 case .undocumented(let status, _):
     // A status the document does not describe.
 }
@@ -136,8 +136,26 @@ and one `LaravelClient` serves one host.
 **Statuses.** Every response reaches the generated client, whatever its status,
 so documented errors arrive as their typed cases. A `422` that
 `.validationErrors` turned into a `LaravelValidationError` is handed back as the
-response it came from. The one status the generated client never sees is a
-`401` the auth stack recovered from.
+response it came from.
+
+The exception is a `401` on a client with an `AuthStack`. The stack handles it
+before the generated client sees it: it refreshes the token and retries, and
+the call returns the retried response; when the token cannot be renewed — and
+without a refresh strategy it never can — the session ends and the call
+**throws** `ClientError` with `AuthError.sessionExpired` underneath, instead of
+returning `.unauthorized`:
+
+```swift
+do {
+    let user = try await api.me().ok.body.json.data
+} catch let error as ClientError where (error.underlyingError as? AuthError) == .sessionExpired {
+    // Signed out already: auth.session.state is .unauthenticated.
+}
+```
+
+So `.unauthorized` only arrives for the sign-in routes in the stack's
+`AuthConfiguration`, whose `401` means a wrong password, and on a client with
+no `AuthStack`.
 
 **Failures without a response** — no network, a timeout, cancellation — are
 thrown. The generated client wraps them in `ClientError`; `laravelError` unwraps
@@ -154,10 +172,10 @@ catch let error as ClientError {
 
 ## Authentication routes
 
-Leave login, registration, refresh and logout to `AuthStack`. Calling the
-generated operations for them would sign in without storing the token, and the
-next request would go out unauthenticated. The generator's `filter` lists the
-operations to generate:
+Leave login, registration, refresh and logout to `AuthStack`, or store the
+token yourself as shown below: a generated operation alone signs in without
+storing it, and the next request would go out unauthenticated. The generator's
+`filter` lists the operations to generate:
 
 ```yaml
 filter:
@@ -168,11 +186,42 @@ filter:
     - auth.user
 ```
 
-Use your own user model for `AuthStack<User>`, or the generated one through a
-type of your own. `AuthStack` decodes through the `LaravelClient`, whose
-snake-case key conversion the generated `CodingKeys` do not expect, so
-multi-word fields of a generated type — `email_verified_at` — would come back
-`nil`.
+`AuthStack` decodes its user through the `LaravelClient`, whose snake-case
+conversion the generated `CodingKeys` do not expect: multi-word fields of a
+generated type — `email_verified_at` — would come back `nil`. To keep the
+session's user a generated type, hand the stack a loader that reads it through
+the generated client:
+
+```swift
+let api = Client(serverURL: try Servers.Server1.url(), configuration: .laravel, transport: LaravelClientTransport(client))
+
+let auth = AuthStack<Components.Schemas.UserResource>(
+    client: client,
+    credentialStore: KeychainCredentialStore(service: "com.example.app")
+) { _ in
+    try await api.me().ok.body.json.data
+}
+```
+
+The loader restores and reloads the session, and runs after `login` and
+`register` in place of reading the user out of their response — one more
+request per sign-in, and one definition of the user. A `401` it runs into ends
+the session like any other: the session looks through `ClientError` to the
+error underneath.
+
+To sign in through a generated operation instead — for its typed `422` and
+`429` cases — store the token it returns and hand the session the user:
+
+```swift
+switch try await api.login(body: .json(credentials)) {
+case let .ok(response):
+    let issued = try response.body.json.data
+    try await auth.credentialStore.store(AuthCredential(accessToken: issued.token))
+    auth.session.adopt(user: issued.user)
+case let .unprocessableContent(response):
+    // …
+}
+```
 
 ## Names
 

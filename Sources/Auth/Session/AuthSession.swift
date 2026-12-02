@@ -221,12 +221,20 @@ public final class AuthSession<User: Decodable & Sendable>: ObservableObject {
     }
 
     /// Whether `error` means the stored credential is no longer usable.
+    ///
+    /// A ``WrappedError`` — the generated client's `ClientError`, when the
+    /// user is loaded through it — is judged by the error inside it.
     private func isCredentialRejected(_ error: any Error) -> Bool {
+        if let error = error as? any WrappedError {
+            return isCredentialRejected(error.underlyingError)
+        }
         if let error = error as? LaravelError {
             return error.isUnauthorized || error.isForbidden
         }
         if let error = error as? AuthError {
-            return error == .refreshNotSupported || error == .notAuthenticated
+            // `sessionExpired` is what the client throws once the auth stack's
+            // `401` handling has given up on the credential.
+            return error == .refreshNotSupported || error == .notAuthenticated || error == .sessionExpired
         }
         return false
     }

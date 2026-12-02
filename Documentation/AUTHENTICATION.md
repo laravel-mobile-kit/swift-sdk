@@ -223,6 +223,20 @@ let configuration = AuthConfiguration(
 )
 ```
 
+When the user cannot be decoded from `userEndpoint` as it is — it takes more
+than one request, or it is a type `swift-openapi-generator` wrote — give the
+stack a loader. It replaces every place the stack reads a user: restoring,
+reloading, and after signing in.
+
+```swift
+let auth = AuthStack<AppUser>(client: client, credentialStore: keychain) { client in
+    let profile: Profile = try await client.get("/api/me")
+    return AppUser(profile: profile, teams: try await client.get("/api/me/teams"))
+}
+```
+
+For a generated user, see [Generating a client](CODE_GENERATION.md#authentication-routes).
+
 Authentication endpoints are used exactly as written and never inherit an API
 version prefix — Laravel apps routinely expose `/api/login` next to
 `/api/v1/events`. See [Versioning](VERSIONING.md).

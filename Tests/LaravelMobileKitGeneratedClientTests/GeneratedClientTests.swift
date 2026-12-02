@@ -171,6 +171,77 @@ struct GeneratedClientTests {
         #expect(sent.contains(#"name="caption""#))
     }
 
+    /// A response from `GET /api/user`, as the fixture writes it.
+    private let user = #"{"id":1,"name":"Ada","email":"ada@example.com","email_verified_at":"2026-01-15T10:30:00.000000Z","created_at":"2026-01-01T00:00:00.000000Z","updated_at":null}"#
+
+    private typealias GeneratedUser = Operations.currentUser.Output.Ok.Body.JsonPayload
+
+    /// An auth stack holding a stored token, which reads the user through the
+    /// generated client, and that client.
+    @MainActor
+    private func authStack(_ transport: RecordingTransport) throws -> (AuthStack<GeneratedUser>, Client) {
+        let client = LaravelClient(
+            configuration: LaravelClientConfiguration(
+                baseURL: URL(string: "https://api.example.com")!,
+                retryPolicy: .none
+            ),
+            transport: transport
+        )
+        let api = Client(
+            serverURL: try Servers.Server1.url(),
+            configuration: .laravel,
+            transport: LaravelClientTransport(client)
+        )
+        let auth = AuthStack<GeneratedUser>(
+            client: client,
+            credentialStore: InMemoryCredentialStore(credential: AuthCredential(accessToken: "stored"))
+        ) { _ in
+            try await api.currentUser().ok.body.json
+        }
+        return (auth, api)
+    }
+
+    @Test("With the auth stack, a rejected token ends the session and the call throws instead of returning .unauthorized")
+    @MainActor
+    func unauthorizedWithAuthStack() async throws {
+        let transport = RecordingTransport(status: 401, body: #"{"message":"Unauthenticated."}"#)
+        let (auth, api) = try authStack(transport)
+        await auth.install()
+
+        await #expect {
+            _ = try await api.currentUser()
+        } throws: { error in
+            ((error as? ClientError)?.underlyingError as? AuthError) == .sessionExpired
+        }
+        #expect(auth.session.state == .unauthenticated)
+    }
+
+    @Test("The auth stack restores the session with the generated user")
+    @MainActor
+    func generatedUserRestores() async throws {
+        let (auth, _) = try authStack(RecordingTransport(body: user))
+
+        await auth.start()
+
+        // Decoded by the generated client: the snake-case keys and Laravel's
+        // timestamps arrive, which the LaravelClient's decoder would drop.
+        let restored = try #require(auth.session.user)
+        #expect(restored.email == "ada@example.com")
+        #expect(restored.emailVerifiedAt == Date(timeIntervalSince1970: 1_768_473_000))
+    }
+
+    @Test("A token rejected while restoring through the generated client signs out")
+    @MainActor
+    func generatedUserRejected() async throws {
+        let transport = RecordingTransport(status: 401, body: #"{"message":"Unauthenticated."}"#)
+        let (auth, _) = try authStack(transport)
+
+        await auth.start()
+
+        #expect(auth.session.state == .unauthenticated)
+        #expect(try await auth.credentialStore.retrieve() == nil)
+    }
+
     @Test("A failure without a response surfaces as the kit's error")
     func networkFailure() async throws {
         let client = LaravelClient(

@@ -39,10 +39,15 @@ import LaravelMobileKitLaravel
 ///
 /// Every response the server sends reaches the generated client, whatever its
 /// status, so a documented `422` or `404` arrives as its typed case —
-/// `.unprocessableContent`, `.notFound` — rather than as an error. Only a
-/// `401` the auth stack recovers from is never seen: the retried request's
-/// response is returned instead. A `422` that `.validationErrors` turned into
-/// a ``LaravelValidationError`` is handed back as the response it came from.
+/// `.unprocessableContent`, `.notFound` — rather than as an error. A `422`
+/// that `.validationErrors` turned into a ``LaravelValidationError`` is handed
+/// back as the response it came from.
+///
+/// A `401` on a client with an `AuthStack` is the exception, outside its
+/// sign-in routes. When the stack renews the token, the retried request's
+/// response is returned. When it cannot, the session ends and the call throws
+/// `ClientError` with `AuthError.sessionExpired` underneath, rather than
+/// returning `.unauthorized`.
 ///
 /// Failures without a response — the network, a timeout, cancellation —
 /// are thrown as ``LaravelError`` and reach the caller wrapped in
@@ -156,6 +161,11 @@ extension LaravelClientTransport {
         }
     }
 }
+
+/// Lets the kit see what the transport threw — an `AuthSession` loading its
+/// user through the generated client, say, tells a rejected credential from a
+/// network failure by the error underneath.
+extension ClientError: WrappedError {}
 
 extension ClientError {
     /// The kit's error behind this failure, when the transport threw one —

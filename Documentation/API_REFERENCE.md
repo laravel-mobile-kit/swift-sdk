@@ -70,6 +70,7 @@ positionally.
 | --- | --- |
 | `enum LaravelError` | Every transport-level failure. `statusCode`, `httpError`, `isUnauthorized`, `isForbidden`, `isNotFound`, `isValidationError`, `isServerError`, `isTimeout`, `isCancelled` |
 | `struct HTTPError` | `statusCode`, `data`, `response`, `bodyText`, plus the same status predicates |
+| `protocol WrappedError` | `underlyingError`: an error that stands for another. `AuthSession` judges a failed user load by the error inside; the generated client's `ClientError` conforms |
 
 ### Serialization
 
@@ -137,7 +138,7 @@ Sanctum SPA types. Both publish the same `AuthState`.
 
 | Type | Purpose |
 | --- | --- |
-| `@MainActor final class AuthStack<User>` | The pieces below, wired: `init(client:credentialStore:configuration:refresh:transport:mapper:expiryLeeway:)`, `start()`, `install()`, `login(…)`, `register(fields:)`, `logout()`, `session`, `manager`, `refreshCoordinator` |
+| `@MainActor final class AuthStack<User>` | The pieces below, wired: `init(client:credentialStore:configuration:refresh:transport:mapper:expiryLeeway:loadUser:)`, `start()`, `install()`, `login(…)`, `register(fields:)`, `logout()`, `session`, `manager`, `refreshCoordinator` |
 | `enum TokenRefreshStrategy` | `.none`, `.endpoint(field:client:)`, `.custom(_)` |
 | `actor AuthManager<User>` | `login(email:password:deviceName:extraFields:)`, `login(fields:)`, `login(identityToken:nonce:provider:extraFields:fieldNames:)`, `register(fields:)`, `logout()`, `currentUser()`, `requestPasswordReset(email:)`, `resendEmailVerification(fields:)` |
 | `struct AuthResult<User>` | The credential and, when the response carried one, the user |
@@ -209,6 +210,7 @@ Not re-exported by the umbrella. See [Generating a client](CODE_GENERATION.md).
 LaravelClientTransport(_ client: LaravelClient)
 static var Configuration.laravel: Configuration     // Configuration(dateTranscoder: .laravel)
 var ClientError.laravelError: LaravelError?        // the transport's failure, unwrapped
+extension ClientError: WrappedError                // so AuthSession sees what was thrown
 ```
 
 ## LaravelMobileKit
